@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+<title>Git Orchestrator</title>
+<defs><mask id="holes"><rect width="256" height="256" fill="white"/><circle cx="128.00" cy="40.00" r="8" fill="black"/><circle cx="211.69" cy="100.81" r="8" fill="black"/><circle cx="179.73" cy="199.19" r="8" fill="black"/><circle cx="76.27" cy="199.19" r="8" fill="black"/><circle cx="44.31" cy="100.81" r="8" fill="black"/><circle cx="128" cy="128" r="11" fill="black"/></mask></defs>
+<g mask="url(#holes)"><g stroke="#161616" stroke-width="17" stroke-linecap="round" stroke-linejoin="round">
+<path d="M128 128 L128.00 40.00"/>
+<path d="M128 128 L211.69 100.81"/>
+<path d="M128 128 L179.73 199.19"/>
+<path d="M128 128 L76.27 199.19"/>
+<path d="M128 128 L44.31 100.81"/>
+</g>
+<circle cx="128.00" cy="40.00" r="20" fill="#161616"/>
+<circle cx="211.69" cy="100.81" r="20" fill="#161616"/>
+<circle cx="179.73" cy="199.19" r="20" fill="#161616"/>
+<circle cx="76.27" cy="199.19" r="20" fill="#161616"/>
+<circle cx="44.31" cy="100.81" r="20" fill="#161616"/>
+<circle cx="128" cy="128" r="26" fill="#161616"/>
+</g>
+</svg>
