@@ -1,8 +1,20 @@
 # Git Orchestrator doğrulama ve kabul kaydı
 
-3 Aralık 2026 tarihinde aynı `local-preview.git-orchestrator@0.9.0` VSIX’i temiz Linux profillerinde ve iki uzak workspace türünde çalıştırıldı. Bölüm 27’deki Windows, macOS, WSL2 ve yayın sahibi kabulü açık olduğu için dağıtım **yerel önizleme** durumundadır. [35 gereksinimin uygulama ve test eşleştirmesi](traceability.md) · [Kullanım ve sınırlamalar](user-guide.md)
+Git Orchestrator 0.9.0 bir **önizleme** sürümüdür. İlk doğrulamada aynı VSIX, 3 Aralık 2026’da temiz Linux profillerinde, Remote SSH’ta ve Dev Containers’da çalıştırıldı. [35 gereksinimin uygulama ve test eşleştirmesi](traceability.md) · [Kullanım ve sınırlamalar](user-guide.md)
 
-## Teslim edilen paket
+## GitHub Actions platform sonuçları
+
+3 Aralık 2026’da `499bd14` commit’i için derleme ve altı kurulu eklenti görevi geçti. Her görev aynı derlemenin VSIX’ini indirdi. Aşağıdaki her hücrede 40 Git testi, temiz profilde kurulum, iki depoyu keşfetme, seçili deponun terminalinde dosya oluşturma, değişikliği algılama, yeniden açma, kaldırma ve sentetik 0.8.0 paketinden yükseltme sınandı. [GitHub Actions çalışma kaydı](https://github.com/KES-KING/git-orchestrator/actions/runs/47080041053)
+
+| GitHub ortamı | VS Code 1.96.0 | VS Code 1.149.0 |
+| --- | --- | --- |
+| Ubuntu | Geçti | Geçti |
+| Windows · Git for Windows | Geçti | Geçti |
+| macOS | Geçti | Geçti |
+
+Ubuntu’da masaüstü penceresinde stage/unstage onayı, klavye ve tema kontrolleri ile Kısıtlı Mod da sınandı. Dosya adı örnekleri her platformun desteklediği biçimleri kullanır. Örneğin geçersiz UTF-8 baytları içeren dosya adları Linux’ta sınandı, macOS dosya sistemi bu adları oluşturmayı reddetti. Her derlemenin dosya özeti ve kaynak commit’i indirilen arşivin `SHA256SUMS` ve `build-record.json` dosyalarında bulunur. [Platform iş akışı](../.github/workflows/verify.yml)
+
+## İlk yerel doğrulamada kullanılan paket
 
 | Alan | Değer |
 | --- | --- |
@@ -14,7 +26,7 @@
 | Derleme ortamı | Node.js 26.13.0, npm 11.20.0, esbuild 0.28.2, VSCE 4.1.1 ve kilit dosyasındaki bağımlılıklar. |
 | Destek tabanı | Manifest ve VS Code tipleri 1.96.0, Git 2.43.0. Yerel önizleme kimliğiyle kurulur. |
 
-Kaynak değişiklikleri çalışma ağacındadır. HEAD tek başına teslim edilen kodu tanımlamaz. `artifacts/build-record.json` kaynak girdilerinin özetini, çalışma ağacının durumunu ve VSIX içindeki her dosyanın özetini tutar. Doğrulamada arşiv içindeki kod/ikonlar derleme çıktılarıyla bayt düzeyinde eşleştirildi, yardımcı dosya izni kontrol edildi. Özgün şartname ve marka paketinin kendi `MANIFEST.sha256` doğrulaması da geçti. [Paket denetimi](../scripts/verify-package.mjs)
+İlk paket çalışma ağacında bekleyen değişikliklerle üretildi. Yukarıdaki kaynak girdisi özeti o pakete aittir. Her yeni derlemede `artifacts/build-record.json` kaynak girdilerinin özetini, çalışma ağacının durumunu ve VSIX içindeki her dosyanın özetini kaydeder. İlk doğrulamada arşiv içindeki kod ve ikonlar derleme çıktılarıyla bayt düzeyinde eşleştirildi, yardımcı dosya izni kontrol edildi. Özgün şartname ve marka paketinin kendi `MANIFEST.sha256` doğrulaması da geçti. [Paket denetimi](../scripts/verify-package.mjs)
 
 ## Çalıştırılan doğrulamalar
 
@@ -57,15 +69,15 @@ Gerçek masaüstünde yüksek kontrast ve bir kademe büyütmeyle klavyeden geç
 | Kapı | Bu teslimdeki durum |
 | --- | --- |
 | 1. Çoklu repo ve günlük Git işleri | Linux’ta gerçek Git testleri ve kurulu paket üzerinden tipik günlük iş akışı geçti. Ayrı sunucuda reddedilen batch hedefi kendi kaydından yeniden gönderilebiliyor. |
-| 2. Gelişmiş Git işleri | Çatışmada devam/iptal/atlama, interactive rebase, worktree, stash, submodule ve LFS için kaynak ve regresyon kanıtı mevcut. Windows’a özgü yardımcı başlatma ve diğer platform birleşimleri açık. |
+| 2. Gelişmiş Git işleri | Çatışmada devam/iptal/atlama, interactive rebase, worktree, stash, submodule ve LFS için kaynak ve regresyon kanıtı mevcut. Windows’ta worktree yol ayracı ve kirli çalışma kopyasının korunması gerçek Git ile doğrulandı. |
 | 3. Teşhis ve kurtarma | Reddedilen hook, kilit, iptal, belirsiz gönderim, eksik filtre ve yedek yazma hatası sınandı. Dosya, symlink ve index gerçek depoda geri yüklendi. |
 | 4. Entegrasyon ve kritik hata kabulü | Kaydedilen üç çekirdek çalışmasında sıfır başarısız test. Nihai P0/P1 incelemesi destek matrisinin tamamlanmasına ve ürün sahibinin değerlendirmesine bağlı. |
-| 5. Platformlar | Yerel Linux ve Linux hedefli SSH/Dev Container için yukarıdaki kanıt mevcut. Windows/Git for Windows, macOS ve WSL2 için gerçek çalıştırma kaydı açık. |
+| 5. Platformlar | Linux, Windows/Git for Windows ve macOS’ta kurulu paket doğrulandı. Linux hedefli Remote SSH ve Dev Containers oturumları ayrıca sınandı. Gerçek WSL2 oturumu açık. |
 | 6. Dil, erişilebilirlik ve performans | İki dil, üç masaüstü tema türü, klavye, sınırlı performans veri kümesi ve Linux’ta Orca seslendirmesi doğrulandı. İnsanla uçtan uca ekran okuyucu kabulü açık. |
-| 7. Kurulum, yükseltme ve belgeler | Temiz kurulum, yeniden açma, kaldırma ve sentetik önizlemeden yükseltme iki Linux VS Code sürümünde geçti. Kılavuz, ayarlar, sınırlamalar ve değişiklik günlüğü teslim edildi. |
+| 7. Kurulum, yükseltme ve belgeler | Temiz kurulum, yeniden açma, kaldırma ve sentetik önizlemeden yükseltme üç işletim sisteminde ikişer VS Code sürümüyle geçti. Kılavuz, ayarlar, sınırlamalar ve değişiklik günlüğü teslim edildi. |
 | 8. Yayın kimliği ve içerik | Test edilen dosya ve SHA-256 sabit. Mevcut depo GPLv3 lisansı ve üçüncü taraf bildirimleri pakette. Nihai publisher, lisansın ürün sahibi tarafından teyidi ve Marketplace yetkisi açık. |
 
-Kararlı sürüm için sıradaki işler gerçek Windows/Git for Windows, macOS ve WSL2 matrisini yürütmek, erişilebilirlik oturumunda kullanıcı kabulünü kaydetmek, ardından yayıncı ve dağıtım yetkisini somut pakete bağlamaktır. CI doğrulaması ve OIDC yayın iş akışı depoda hazırdır. Bu teslimde Marketplace yayını veya uzak CI çalışma kaydı oluşturulmadı. [Platform iş akışı](../.github/workflows/verify.yml) · [Yayın iş akışı](../.github/workflows/publish.yml)
+Kararlı sürüm için gerçek WSL2 oturumu, kullanıcıyla ekran okuyucu kabulü, ürün sahibinin son hata incelemesi ve Marketplace yayıncı yetkisi açık. Önizleme VSIX’i GitHub Actions üzerinden indirilebilir. [Paket üreten çalışmalar](https://github.com/KES-KING/git-orchestrator/actions/workflows/verify.yml?query=branch%3Amain) · [Yayın iş akışı](../.github/workflows/publish.yml)
 
 ## Yeniden çalıştırma
 

@@ -77,7 +77,9 @@ Otomatik fetch varsayılan olarak kapalıdır. İç içe depoların kaç klasör
 
 ## Doğrulama
 
-0.9.0 önizlemesinin kayıtlı Linux doğrulamasında 40 Git testi hem Git 2.43.0 hem Git 2.56.1 ile geçti. VSIX, VS Code 1.96.0 ve 1.144.1 üzerinde kuruldu. Remote SSH ve Dev Containers oturumlarında stage/unstage, etkileşimli rebase ve bağlantı kesintisinden sonra durumun yeniden okunması denendi. Platform kapsamı ve kararlı sürüm için açık kalan kabul maddeleri kayıt altındadır. [Doğrulama ve kabul kaydı](docs/verification.md) · [Güncel CI çalışmaları](https://github.com/KES-KING/git-orchestrator/actions/workflows/verify.yml)
+3 Aralık 2026 tarihli GitHub Actions çalışmasında aynı VSIX, **Linux, Windows ve macOS** üzerinde VS Code **1.96.0 ve 1.149.0** ile sınandı. Altı ortamda da 40 Git testi geçti. Eklenti temiz profile kuruldu, iki depo açıldı, depo terminalinin çalışma klasörü doğrulandı. Aynı profille yeniden açma, kaldırma ve bir önceki sürümü temsil eden test paketinden yükseltme de geçti. [Altı platform ve sürüm sonucunu inceleyin](https://github.com/KES-KING/git-orchestrator/actions/runs/47080041053) · [Güncel CI çalışmaları](https://github.com/KES-KING/git-orchestrator/actions/workflows/verify.yml)
+
+Yerel Linux doğrulaması Git 2.43.0 tabanını da kapsar. Remote SSH ve Dev Containers oturumlarında bir dosyayı commit için hazırlama ve hazırlananlardan çıkarma, etkileşimli rebase ve bağlantı kesintisinden sonra durumun yeniden okunması denendi. WSL2 ve kullanıcıyla ekran okuyucu kabulü açık. [Doğrulama ve kabul kaydı](docs/verification.md)
 
 Kaynaktan çalışırken `npm test` geçici Git depolarında işlevsel testleri, `npm run check` TypeScript denetimini çalıştırır. `npm run package` sonrasında `npm run test:host` ürettiğiniz VSIX’i ayrı bir VS Code profiline kurarak sınar. Geliştirme oturumu için repo klasörünü VS Code’da açıp **F5 → Git Orchestrator** seçin. [Mimari kararlar](docs/decisions.md) · [35 gereksinimin kod ve test karşılıkları](docs/traceability.md) · [Uygulama raporu](Git-Orchestrator-Uygulama-Paketi-v1.0/git-orchestrator-uygulama-paketi/uygulama-raporu.md) · [Sürüm geçmişi](CHANGELOG.md)
 
