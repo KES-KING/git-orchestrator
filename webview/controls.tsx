@@ -15,15 +15,20 @@ export function Section({
   label,
   hint,
   actions,
+  reveal,
   children,
 }: {
   name: string;
   label: string;
   hint?: string;
   actions?: ReactNode;
+  reveal?: object;
   children: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(true);
+  useEffect(() => {
+    if (reveal) setExpanded(true);
+  }, [reveal]);
   const id = useId();
   return (
     <section className={'pane ' + name + (expanded ? '' : ' folded')} aria-label={label}>
@@ -48,15 +53,35 @@ export function Menu({
   label,
   items,
   icon = 'ellipsis',
+  contextual = false,
 }: {
   label: string;
   items: MenuItem[];
   icon?: string;
+  contextual?: boolean;
 }) {
   const trigger = useRef<HTMLButtonElement>(null),
     menu = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const id = useId();
+  useEffect(() => {
+    if (!contextual || !open) return;
+    const outside = (event: PointerEvent) => {
+      if (!menu.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node))
+        menu.current?.hidePopover();
+    };
+    const blurred = (event: FocusEvent) => {
+      if (event.relatedTarget && !menu.current?.contains(event.relatedTarget as Node))
+        menu.current?.hidePopover();
+    };
+    const popup = menu.current;
+    document.addEventListener('pointerdown', outside, true);
+    popup?.addEventListener('focusout', blurred);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      popup?.removeEventListener('focusout', blurred);
+    };
+  }, [contextual, open]);
   const close = () => {
     menu.current?.hidePopover();
     trigger.current?.focus();
@@ -96,7 +121,7 @@ export function Menu({
       <div
         id={id}
         ref={menu}
-        popover="auto"
+        popover={contextual ? 'manual' : 'auto'}
         className="popup-menu"
         role="menu"
         aria-label={label}

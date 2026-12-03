@@ -18,6 +18,8 @@ export interface Query {
   until?: string;
   message?: string;
   path?: string;
+  day?: string;
+  direction?: 'incoming' | 'outgoing';
   offset?: number;
 }
 export interface CommitActivity {
@@ -27,11 +29,54 @@ export interface CommitActivity {
 }
 export class History {
   private pages = new Map<string, Commit[]>();
+  private dayIndex?: { key: string; ids: string[] };
   private activityCache = new Map<string, CommitActivity>();
   constructor(private g: Git) {}
   clear() {
     this.pages.clear();
     this.activityCache.clear();
+    this.dayIndex = undefined;
+  }
+  private async commitsOnDay(s: Snapshot, date: string, signal?: AbortSignal) {
+    const key = s.historyId + date;
+    if (this.dayIndex?.key === key) return this.dayIndex.ids;
+    const ids: string[] = [];
+    let carry = '';
+    const read = (line: string) => {
+      if (!line) return;
+      const oid = line.slice(11);
+      if (line.slice(0, 10) === date && oidPattern.test(oid)) ids.push(oid);
+    };
+    if (s.historyTips.length) {
+      await this.g.bytes(
+        s.repo.root,
+        [
+          'log',
+          '--stdin',
+          '--topo-order',
+          '--no-patch',
+          '--no-decorate',
+          '--no-color',
+          '--no-notes',
+          '--no-show-signature',
+          '--format=%as %H',
+          '--',
+        ],
+        {
+          input: s.historyTips.join('\n') + '\n',
+          signal,
+          priority: 0,
+          onStdout(chunk) {
+            const lines = (carry + chunk.toString('ascii')).split(/\r?\n/);
+            carry = lines.pop()!;
+            lines.forEach(read);
+          },
+        },
+      );
+      read(carry);
+    }
+    this.dayIndex = { key, ids };
+    return ids;
   }
   async activity(s: Snapshot, signal?: AbortSignal): Promise<CommitActivity> {
     signal?.throwIfAborted();
@@ -106,11 +151,23 @@ export class History {
     ] as const)
       if (q[prop]) args.push(flag + token(q[prop]!));
     if (q.path) args.push('--follow');
-    if (q.ref) args.push(await resolveCommit(this.g, s.repo.root, q.ref));
+    let input: string | undefined;
+    if (q.day) {
+      const ids = (await this.commitsOnDay(s, q.day, signal)).slice(offset, offset + 200);
+      if (!ids.length) return [];
+      args.splice(args.indexOf('--topo-order'), 1, '--no-walk=unsorted', '--stdin');
+      args.splice(args.indexOf('--skip=' + offset), 1);
+      input = ids.join('\n') + '\n';
+    } else if (q.direction) {
+      const tracking = s.refs.find((r) => r.name === 'refs/heads/' + s.branch)?.upstream;
+      const upstream = s.refs.find((r) => r.name === tracking)?.oid;
+      if (!upstream || !s.head) return [];
+      args.push(q.direction === 'outgoing' ? upstream + '..' + s.head : s.head + '..' + upstream);
+    } else if (q.ref) args.push(await resolveCommit(this.g, s.repo.root, q.ref));
     else args.push('--branches', '--remotes', '--tags', ...(s.head ? [s.head] : []));
     args.push('--');
     if (q.path) args.push(q.path);
-    const parts = fields(await this.g.bytes(s.repo.root, args, { signal })).map((b) => b.toString()),
+    const parts = fields(await this.g.bytes(s.repo.root, args, { signal, input })).map((b) => b.toString()),
       rows: Commit[] = [];
     const labels = new Map<string, string[]>();
     if (s.head) labels.set(s.head, ['HEAD']);

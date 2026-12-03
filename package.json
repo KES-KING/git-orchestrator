@@ -3,7 +3,7 @@
   "displayName": "Git Orchestrator",
   "description": "%description%",
   "publisher": "local-preview",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "license": "GPL-3.0-only",
   "repository": {
     "type": "git",
@@ -100,6 +100,11 @@
       {
         "command": "gitOrchestrator.clear",
         "title": "%clear%",
+        "category": "Git Orchestrator"
+      },
+      {
+        "command": "gitOrchestrator.checkUpdates",
+        "title": "%checkUpdates%",
         "category": "Git Orchestrator"
       }
     ],
@@ -201,6 +206,17 @@
           "default": "",
           "scope": "machine",
           "description": "%autoFetchRemote%"
+        },
+        "gitOrchestrator.githubUpdates": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "notify",
+            "off"
+          ],
+          "default": "auto",
+          "scope": "machine",
+          "description": "%githubUpdates%"
         }
       }
     }
@@ -211,6 +227,7 @@
     "test": "tsx --test tests/*.test.ts",
     "test:host": "node scripts/host-test.mjs",
     "test:ui": "node scripts/ui-test.mjs",
+    "test:github-update": "node scripts/test-github-update.mjs",
     "benchmark": "tsx scripts/benchmark.ts",
     "package": "npm run check && npm run build && vsce package --no-dependencies --out artifacts/git-orchestrator.vsix && node scripts/verify-package.mjs",
     "test:remote": "node scripts/remote-test.mjs"
@@ -221,6 +238,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@types/vscode": "1.96.0",
+    "@types/yauzl": "3.4.0",
     "@vscode/codicons": "0.0.44",
     "@vscode/test-electron": "3.1.0",
     "@vscode/vsce": "4.1.1",

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Comparison } from './comparison';
 import type { Commit, Query } from '../src/history';
 import type { CommitDetail, MergedCommit } from '../src/commit-detail';
 import { context, sameContext, send, type Model, type Act, type T } from './model';
@@ -340,7 +341,20 @@ function Inspector({
     </aside>
   );
 }
-export function Graph({ m, t, act, repoName }: { m: Model; t: T; act: Act; repoName?: string }) {
+export type GraphFocus = { repo: string; query: Query };
+export function Graph({
+  m,
+  t,
+  act,
+  repoName,
+  focus,
+}: {
+  m: Model;
+  t: T;
+  act: Act;
+  repoName?: string;
+  focus?: GraphFocus;
+}) {
   const repo = m.repos.find((r) => r.id === m.repo);
   const [branchesOpen, setBranchesOpen] = useState(false);
   const branchTrigger = useRef<HTMLButtonElement>(null);
@@ -349,6 +363,24 @@ export function Graph({ m, t, act, repoName }: { m: Model; t: T; act: Act; repoN
   const [oid, select] = useState(''),
     [scroll, setScroll] = useState(0),
     [height, setHeight] = useState(360);
+  const [base, setBase] = useState<Commit>();
+  const [pair, setPair] = useState<{ from: string; to: string }>();
+  const applyQuery = useCallback((q: Query) => {
+    setQuery(q);
+    select('');
+    setPair(undefined);
+  }, []);
+  const [selectedDay, setSelectedDay] = useState<{ day: string; history: string; count: number }>();
+  const onDay = useCallback(
+    (day: string, count: number) => {
+      setSelectedDay({ day, count, history: m.historyId });
+      applyQuery({ day });
+    },
+    [applyQuery, m.historyId],
+  );
+  useEffect(() => {
+    if (focus && focus.repo === m.repo) applyQuery(focus.query);
+  }, [focus, m.repo, applyQuery]);
   const viewport = useRef<HTMLDivElement>(null);
   const activityBox = useRef<HTMLDivElement>(null);
   const [activityHeight, setActivityHeight] = useState(0);
@@ -381,14 +413,16 @@ export function Graph({ m, t, act, repoName }: { m: Model; t: T; act: Act; repoN
       const a = e.data;
       if (a.repo !== m.repo || a.snapshot !== m.snapshot) return;
       if (a.type === 'fileHistory') {
-        setQuery({ path: a.path });
-        select('');
+        applyQuery({ path: a.path });
       }
-      if (a.type === 'inspectCommit') select(a.oid);
+      if (a.type === 'inspectCommit') {
+        setPair(undefined);
+        select(a.oid);
+      }
     };
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);
-  }, [m.repo, m.snapshot]);
+  }, [m.repo, m.snapshot, applyQuery]);
   useEffect(() => {
     if (viewport.current) viewport.current.scrollTop = 0;
     setScroll(0);
@@ -407,11 +441,33 @@ export function Graph({ m, t, act, repoName }: { m: Model; t: T; act: Act; repoN
     label: t(k),
     run: () => act(k),
   }));
+  const dayCount =
+    selectedDay?.day === query.day && selectedDay?.history === m.historyId
+      ? selectedDay.count
+      : !page.loading && !page.more && !page.error
+        ? page.rows.length
+        : undefined;
+  const scopeLabel = query.day
+    ? new Intl.DateTimeFormat(m.language, { dateStyle: 'long', timeZone: 'UTC' }).format(
+        new Date(query.day),
+      ) +
+      (dayCount === undefined
+        ? ''
+        : ' · ' +
+          (dayCount === 1
+            ? t('activityOne')
+            : t('activityCount').replace('{n}', dayCount.toLocaleString(m.language))))
+    : query.direction
+      ? t(query.direction === 'incoming' ? 'incomingPreview' : 'outgoingPreview') +
+        ' · ' +
+        (repo?.upstream ?? '—')
+      : Object.values(query).join(' · ');
   return (
     <Section
       name="history"
       label={t('graph')}
       hint={repoName}
+      reveal={focus}
       actions={
         <>
           {repo && repo.kind !== 'bare' && (
@@ -459,12 +515,23 @@ export function Graph({ m, t, act, repoName }: { m: Model; t: T; act: Act; repoN
       {filtered && (
         <button
           className="filter-summary"
-          aria-label={t('resetFilters') + ' · ' + Object.values(query).join(', ')}
+          aria-label={t('resetFilters') + ' · ' + scopeLabel}
           title={t('resetFilters')}
-          onClick={() => setQuery({})}
+          onClick={() => applyQuery({})}
         >
           <Icon name="close" />
-          {Object.values(query).join(' · ')}
+          {scopeLabel}
+        </button>
+      )}
+      {query.direction && (
+        <small className="sync-stamp">
+          {t('lastFetch')} · {repo?.fetchAt ? new Date(repo.fetchAt).toLocaleString(m.language) : '—'}
+        </small>
+      )}
+      {base && !pair && (
+        <button className="filter-summary" title={base.subject} onClick={() => setBase(undefined)}>
+          <Icon name="close" />
+          {t('compareAnchor')} · <code>{base.oid.slice(0, 9)}</code>
         </button>
       )}
       <div
@@ -474,11 +541,22 @@ export function Graph({ m, t, act, repoName }: { m: Model; t: T; act: Act; repoN
         onScroll={(e) => setScroll(e.currentTarget.scrollTop)}
       >
         <div ref={activityBox}>
-          <Activity m={m} t={t} shallow={repo?.shallow ?? false} />
+          <Activity m={m} t={t} shallow={repo?.shallow ?? false} onDay={onDay} appliedDay={query.day} />
         </div>
         {!page.rows.length && (
           <p className="empty" role="status">
-            {page.error || t(page.loading && m.repo ? 'loading' : m.repo ? 'nothing' : 'noRepos')}
+            {page.error ||
+              t(
+                !m.repo
+                  ? 'noRepos'
+                  : page.loading
+                    ? 'loading'
+                    : query.day
+                      ? 'dayEmpty'
+                      : query.direction
+                        ? 'syncEmpty'
+                        : 'nothing',
+              )}
           </p>
         )}
         <svg className="spacer" aria-hidden="true" width="1" height={start * rowHeight} />
@@ -486,74 +564,119 @@ export function Graph({ m, t, act, repoName }: { m: Model; t: T; act: Act; repoN
           const i = start + n,
             g = graph[i],
             subject = c.subject || t('untitledCommit');
+          const showMenu = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('.menu-trigger')?.click();
+          const menuItems = [
+            ...(base && base.oid !== c.oid
+              ? [
+                  {
+                    label: t('compareWithSelected'),
+                    run: () => {
+                      setPair({ from: base.oid, to: c.oid });
+                      select('');
+                    },
+                  },
+                ]
+              : []),
+            {
+              label: t('selectForCompare'),
+              run: () => {
+                setBase(c);
+                setPair(undefined);
+              },
+            },
+            { label: t('copyOid'), run: () => act('copyOid', { ref: c.oid }) },
+          ];
           return (
-            <button
-              className={'commit-row' + (oid === c.oid ? ' selected' : '')}
+            <div
               key={c.oid}
-              data-row={i}
-              aria-label={subject}
-              aria-pressed={oid === c.oid}
-              title={[subject, c.author + ' · ' + c.authorTime, c.oid, ...c.refs.map(refName)].join('\n')}
-              aria-description={[
-                c.author,
-                c.authorTime,
-                c.oid,
-                ...c.refs,
-                ...(c.parents.length > 1 ? [t('mergedNode')] : []),
-                t('parents') + ' ' + c.parents.join(', '),
-              ].join(' · ')}
+              className="graph-entry"
+              onContextMenuCapture={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                showMenu(e.currentTarget);
+              }}
               onKeyDown={(e) => {
-                if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+                if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
                   e.preventDefault();
-                  focusRow(
-                    e.key === 'Home'
-                      ? 0
-                      : e.key === 'End'
-                        ? page.rows.length - 1
-                        : i + (e.key === 'ArrowDown' ? 1 : -1),
-                  );
+                  e.stopPropagation();
+                  showMenu(e.currentTarget);
                 }
               }}
-              onClick={() => select(c.oid)}
             >
-              <Lanes row={g} count={laneCount} merge={c.parents.length > 1} />
-              <span className="commit-copy">
-                <span className="subject-line">
-                  <strong>{subject}</strong>
-                  {c.refs
-                    .filter((x) => x !== 'HEAD')
-                    .slice(0, 2)
-                    .map((ref, j) => (
-                      <span
-                        key={ref}
-                        title={ref}
-                        className={
-                          'ref-tip ' +
-                          (j ? 'secondary ' : '') +
-                          (ref.startsWith('refs/tags/')
-                            ? 'tag'
-                            : ref.startsWith('refs/remotes/')
-                              ? 'remote'
-                              : 'local')
-                        }
-                      >
-                        <Icon name={ref.startsWith('refs/tags/') ? 'tag' : 'git-branch'} />
-                        {refName(ref)}
+              <button
+                className={'commit-row' + (oid === c.oid ? ' selected' : '')}
+                key={c.oid}
+                data-row={i}
+                aria-label={subject}
+                aria-pressed={oid === c.oid}
+                title={[subject, c.author + ' · ' + c.authorTime, c.oid, ...c.refs.map(refName)].join('\n')}
+                aria-description={[
+                  c.author,
+                  c.authorTime,
+                  c.oid,
+                  ...c.refs,
+                  ...(c.parents.length > 1 ? [t('mergedNode')] : []),
+                  t('parents') + ' ' + c.parents.join(', '),
+                ].join(' · ')}
+                onKeyDown={(e) => {
+                  if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+                    e.preventDefault();
+                    focusRow(
+                      e.key === 'Home'
+                        ? 0
+                        : e.key === 'End'
+                          ? page.rows.length - 1
+                          : i + (e.key === 'ArrowDown' ? 1 : -1),
+                    );
+                  }
+                }}
+                onClick={() => {
+                  setPair(undefined);
+                  select(c.oid);
+                }}
+              >
+                <Lanes row={g} count={laneCount} merge={c.parents.length > 1} />
+                <span className="commit-copy">
+                  <span className="subject-line">
+                    <strong>{subject}</strong>
+                    {c.refs
+                      .filter((x) => x !== 'HEAD')
+                      .slice(0, 2)
+                      .map((ref, j) => (
+                        <span
+                          key={ref}
+                          title={ref}
+                          className={
+                            'ref-tip ' +
+                            (j ? 'secondary ' : '') +
+                            (ref.startsWith('refs/tags/')
+                              ? 'tag'
+                              : ref.startsWith('refs/remotes/')
+                                ? 'remote'
+                                : 'local')
+                          }
+                        >
+                          <Icon name={ref.startsWith('refs/tags/') ? 'tag' : 'git-branch'} />
+                          {refName(ref)}
+                        </span>
+                      ))}
+                    {c.refs.includes('HEAD') && !c.refs.some((ref) => ref.startsWith('refs/heads/')) && (
+                      <span className="head-ref" title="HEAD">
+                        HEAD
                       </span>
-                    ))}
-                  {c.refs.includes('HEAD') && !c.refs.some((ref) => ref.startsWith('refs/heads/')) && (
-                    <span className="head-ref" title="HEAD">
-                      HEAD
-                    </span>
-                  )}
+                    )}
+                  </span>
+                  <span className="byline">
+                    {c.author} · {timeAgo(c.authorTime || c.time, relativeTime)}{' '}
+                    <code>{c.oid.slice(0, 9)}</code>
+                  </span>
                 </span>
-                <span className="byline">
-                  {c.author} · {timeAgo(c.authorTime || c.time, relativeTime)}{' '}
-                  <code>{c.oid.slice(0, 9)}</code>
-                </span>
-              </span>
-              <code className="wide-oid">{c.oid.slice(0, 9)}</code>
-            </button>
+                <code className="wide-oid">{c.oid.slice(0, 9)}</code>
+              </button>
+              <div className="row-actions">
+                <Menu contextual label={t('graphCommitMenu') + ' · ' + subject} items={menuItems} />
+              </div>
+            </div>
           );
         })}
         <svg className="spacer" aria-hidden="true" width="1" height={(page.rows.length - end) * rowHeight} />
@@ -564,6 +687,16 @@ export function Graph({ m, t, act, repoName }: { m: Model; t: T; act: Act; repoN
         )}
         {page.error && !!page.rows.length && <p role="alert">{page.error}</p>}
       </div>
+      {pair && (
+        <Comparison
+          key={pair.from + pair.to}
+          {...{ m, t, act, ...pair }}
+          close={() => {
+            setPair(undefined);
+            setBase(undefined);
+          }}
+        />
+      )}
       {oid && (
         <Inspector
           key={oid}
@@ -576,10 +709,11 @@ export function Graph({ m, t, act, repoName }: { m: Model; t: T; act: Act; repoN
       )}
       {filters && (
         <HistoryFilters
-          {...{ t, query }}
+          t={t}
+          query={query.day || query.direction ? {} : query}
           close={() => setFilters(false)}
           apply={(q) => {
-            setQuery(q);
+            applyQuery(q);
             setFilters(false);
           }}
         />

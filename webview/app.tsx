@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { translator } from '../src/strings';
 import { context, date, send, type Model, type Edit, type Act, type T } from './model';
 import { Icon, Section, Menu, Dialog } from './controls';
-import { Graph } from './history';
+import { Graph, type GraphFocus } from './history';
+import type { Query } from '../src/history';
 import { RepoDetails } from './repository-controls';
 import { Changes } from './changes';
 function Tools({ t, act, items }: { t: T; act: Act; items: string[] }) {
@@ -176,6 +177,7 @@ function Editor({ edit, t }: { edit: Edit; t: T }) {
   );
 }
 function App() {
+  const [graphFocus, setGraphFocus] = useState<GraphFocus>();
   const [m, setM] = useState<Model>(),
     [err, setError] = useState(''),
     [offline, setOffline] = useState(false);
@@ -262,10 +264,17 @@ function App() {
     request.current = send('act', { ...context(m), action, ...extra });
   };
   const select = (id: string) => {
+    if (id !== m.repo) setGraphFocus(undefined);
     setExpandedRepo((open) => (open === id && m.repo === id ? '' : id));
     if (id !== m.repo) send('select', { repo: id });
   };
+  const preview = (repo: string, query: Query) => {
+    if (repo !== m.repo) send('select', { repo });
+    setGraphFocus({ repo, query });
+  };
+  const task = m.tasks?.active;
   const repos = m.repos
+    .filter((repo) => !task || task.members.some((member) => member.target === repo.id))
     .filter(
       (repo) =>
         [repo.name, repo.path, repo.group ?? '']
@@ -290,6 +299,9 @@ function App() {
   const repoActions = [
     'add',
     'init',
+    'saveTask',
+    ...(m.tasks?.count ? ['chooseTask'] : []),
+    ...(task ? ['editTask', 'removeTask'] : []),
     'clone',
     ...(r ? ['pin', 'group', 'terminal', 'action', 'batchFetch', 'batchPush', 'timeline'] : []),
   ].map((k) => ({ label: t(k), run: () => act(k) }));
@@ -336,6 +348,13 @@ function App() {
             </>
           }
         >
+          {task && (
+            <button className="task-heading" onClick={() => act('chooseTask')} title={t('chooseTask')}>
+              <Icon name="list-tree" />
+              <strong>{task.name}</strong>
+              <Icon name="chevron-down" />
+            </button>
+          )}
           {filter && (
             <div className="repo-filter">
               <input
@@ -373,36 +392,94 @@ function App() {
               const expanded = expandedRepo === repo.id && m.repo === repo.id;
               return (
                 <Fragment key={repo.id}>
-                  <button
-                    aria-expanded={expanded}
-                    aria-controls={expanded ? 'repo-details-' + repo.id : undefined}
-                    className={'repo-row' + (repo.id === m.repo ? ' selected' : '')}
-                    aria-label={repo.name}
-                    aria-pressed={repo.id === m.repo}
-                    aria-description={branch + ' · ' + desc}
-                    title={desc}
-                    onClick={() => select(repo.id)}
-                  >
-                    <Icon name={expanded ? 'chevron-down' : 'chevron-right'} />
-                    <Icon name={repo.pin ? 'pinned' : 'repo'} />
-                    <span className="repo-copy">
-                      <strong>{repo.name}</strong>
-                      <small>
-                        <Icon name="git-branch" />
-                        {branch}
-                      </small>
-                    </span>
-                    <span
-                      className={'repo-count ' + (repo.count ? 'dirty' : 'clean')}
-                      title={repo.error || (repo.count ? t('changes') : t('cleanTree'))}
+                  <div className={'repo-entry' + (repo.id === m.repo ? ' selected' : '')}>
+                    <button
+                      aria-expanded={expanded}
+                      aria-controls={expanded ? 'repo-details-' + repo.id : undefined}
+                      className={'repo-row' + (repo.id === m.repo ? ' selected' : '')}
+                      aria-label={repo.name}
+                      aria-pressed={repo.id === m.repo}
+                      aria-description={branch + ' · ' + desc}
+                      title={desc}
+                      onClick={() => select(repo.id)}
                     >
-                      {repo.error ? <Icon name="warning" /> : repo.count || <Icon name="check" />}
-                    </span>
-                  </button>
+                      <Icon name={expanded ? 'chevron-down' : 'chevron-right'} />
+                      <Icon name={repo.pin ? 'pinned' : 'repo'} />
+                      <span className="repo-copy">
+                        <strong>{repo.name}</strong>
+                        <small>
+                          <Icon name="git-branch" />
+                          {branch}
+                        </small>
+                      </span>
+                      <span
+                        className={'repo-count ' + (repo.count ? 'dirty' : 'clean')}
+                        title={repo.error || (repo.count ? t('changes') : t('cleanTree'))}
+                      >
+                        {repo.error ? <Icon name="warning" /> : repo.count || <Icon name="check" />}
+                      </span>
+                    </button>
+                    {repo.upstream &&
+                      (['outgoing', 'incoming'] as const).map((direction) => {
+                        const count = direction === 'outgoing' ? repo.ahead : repo.behind;
+                        if (!count) return null;
+                        const label =
+                          t(direction === 'outgoing' ? 'outgoingPreview' : 'incomingPreview') +
+                          ' · ' +
+                          repo.upstream +
+                          ' · ' +
+                          count;
+                        return (
+                          <button
+                            key={direction}
+                            className="sync-count"
+                            aria-label={label}
+                            title={label}
+                            onClick={() => preview(repo.id, { direction })}
+                          >
+                            {direction === 'outgoing' ? '↑' : '↓'}
+                            {count}
+                          </button>
+                        );
+                      })}
+                  </div>
+                  {task?.members
+                    .filter((member) => member.target === repo.id)
+                    .map((member) => (
+                      <button
+                        key={member.repo}
+                        className="task-member"
+                        disabled={member.state === 'missingBranch' || member.state === 'unavailable'}
+                        onClick={() => preview(repo.id, { ref: member.ref })}
+                      >
+                        <span>
+                          <Icon name="git-branch" /> {member.ref.slice(11)}
+                        </span>
+                        <small>
+                          {member.state === 'active'
+                            ? member.changes
+                              ? member.changes + ' ' + t('taskChanges')
+                              : t('cleanTree')
+                            : t(member.state)}
+                          {' · '}
+                          {member.ahead !== null
+                            ? '↑' + member.ahead + ' ↓' + member.behind
+                            : t(member.upstreamGone ? 'upstreamGone' : 'taskNoUpstream')}
+                        </small>
+                      </button>
+                    ))}
                   {expanded && <RepoDetails m={m} t={t} id={'repo-details-' + repo.id} />}
                 </Fragment>
               );
             })}
+            {task?.members
+              .filter((member) => !m.repos.some((r) => r.id === member.target))
+              .map((member) => (
+                <p className="task-member" key={member.repo}>
+                  {member.label} · {member.ref.slice(11)}
+                  <small>{t('unavailable')}</small>
+                </p>
+              ))}
           </div>
           {r && !r.host.startsWith('local@') && (
             <small className="remote-host" title={r.path}>
@@ -412,7 +489,12 @@ function App() {
           )}
           {!repos.length && <p className="empty">{t(m.repos.length ? 'nothing' : 'noRepos')}</p>}
         </Section>
-        <Graph key={'g' + m.session + m.repo} {...{ m, t, act }} repoName={r?.name} />
+        <Graph
+          key={'g' + m.session + m.repo}
+          {...{ m, t, act }}
+          repoName={r?.name}
+          focus={graphFocus?.repo === m.repo ? graphFocus : undefined}
+        />
         <Changes key={'c' + m.session + m.repo} {...{ m, r, t, act }} showJobs={() => setJobs(true)} />
       </div>
       {jobs && (

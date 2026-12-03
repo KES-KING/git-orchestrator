@@ -1142,3 +1142,122 @@ dialog li {
     outline: 2px solid Highlight;
   }
 }
+
+.repo-entry {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.repo-entry .repo-row {
+  flex: 1;
+  min-width: 0;
+}
+.sync-count {
+  flex: none;
+  padding: 1px 4px;
+  font: 0.9em var(--mono);
+  color: var(--vscode-textLink-foreground);
+}
+.sync-count:last-child {
+  margin-right: 5px;
+}
+.task-heading,
+.task-member {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 10px;
+}
+.task-heading {
+  border-bottom: 1px solid var(--line);
+}
+.task-heading strong,
+.task-member span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.task-member {
+  flex-wrap: wrap;
+  padding-left: 22px;
+}
+.task-member small,
+.sync-stamp,
+.pr-checks small {
+  color: var(--muted);
+}
+.sync-stamp {
+  display: block;
+  padding: 3px 10px;
+}
+.graph-entry {
+  display: flex;
+  align-items: center;
+  height: 42px;
+}
+.graph-entry .commit-row {
+  flex: 1;
+  min-width: 0;
+}
+.graph-entry:is(:hover, :focus-within, :has(:popover-open)) .row-actions {
+  width: auto;
+  opacity: 1;
+}
+.activity-day,
+.activity-single-day {
+  cursor: pointer;
+}
+.activity-day[data-filtered] .activity-square,
+.activity-single-day[data-filtered] .activity-square {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+.pr-line {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.pr-line .detail-link {
+  width: 100%;
+}
+.pr-checks {
+  padding: 3px 3px 5px;
+  max-height: 210px;
+  overflow: auto;
+}
+.pr-checks > div {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin-block: 3px;
+}
+.pr-checks > div span:not(.codicon) {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.pr-checks .codicon-pass,
+.plus {
+  color: var(--vscode-gitDecoration-addedResourceForeground, #72ad7e);
+}
+.pr-checks .codicon-error,
+.minus {
+  color: var(--vscode-gitDecoration-deletedResourceForeground, #e88982);
+}
+.pr-checks .codicon-clock {
+  color: var(--vscode-editorWarning-foreground);
+}
+.compare-range,
+.compare-totals {
+  margin: 5px 0;
+}
+.compare-file {
+  width: 100%;
+}
+.compare-file > span {
+  flex: 1;
+  text-align: left;
+}
+.compare-file small {
+  flex: none;
+}

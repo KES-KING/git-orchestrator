@@ -48,3 +48,5 @@ jobs:
           GO_HOST_UI: '1'
       - if: runner.os != 'Linux'
         run: npm run test:host
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:github-update -- --candidate

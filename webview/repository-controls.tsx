@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RepositoryInfo } from '../src/repo-info';
+import type { PullSummary } from '../src/pull-request';
 import type { branchOptions } from '../src/branches';
 import { context, sameContext, send, type Model, type T, type Act } from './model';
 import { Icon } from './controls';
@@ -7,6 +8,7 @@ import { Icon } from './controls';
 type Answers = {
   repoInfo: { info: RepositoryInfo };
   branches: { branches: ReturnType<typeof branchOptions> };
+  pullRequest: { pull: PullSummary };
 };
 function useDetails<K extends keyof Answers>(m: Model, type: K) {
   const key = JSON.stringify([m.session, m.repo, m.generation, m.snapshot, type]);
@@ -17,7 +19,10 @@ function useDetails<K extends keyof Answers>(m: Model, type: K) {
     let id: string;
     const request = (signIn = false) => {
       set({ key });
-      id = send(type, { ...context(m), ...(signIn && { signIn: true }) });
+      id = send(type, {
+        ...context(m),
+        ...(signIn && (type === 'pullRequest' ? { refresh: true } : { signIn: true })),
+      });
     };
     const receive = ({ data }: MessageEvent) => {
       if (data.requestId !== id || !sameContext(data, m)) return;
@@ -35,6 +40,66 @@ function useDetails<K extends keyof Answers>(m: Model, type: K) {
   return { ...(answer?.key === key ? answer : {}), signIn: () => retry.current() };
 }
 
+function PullStatus({ m, t }: { m: Model; t: T }) {
+  const { data, error, signIn: refresh } = useDetails(m, 'pullRequest');
+  const [expanded, setExpanded] = useState(false);
+  const pull = data?.pull;
+  if ((!pull && !error) || pull?.state === 'none') return null;
+  if (error || pull?.state === 'unavailable')
+    return (
+      <button className="text-action" onClick={refresh}>
+        {t('retryPullStatus')}
+      </button>
+    );
+  if (!pull) return null;
+  const checks = pull.checks ?? [],
+    failed = checks.filter((c) => c.state === 'failed').length,
+    pending = checks.filter((c) => c.state === 'pending').length;
+  const text = failed
+    ? failed + ' ' + t('checksFailed')
+    : pending
+      ? pending + ' ' + t('checksPending')
+      : pull.checksIncomplete
+        ? t('checksPartial')
+        : checks.some((c) => c.state === 'passed')
+          ? t('checksPassed')
+          : t(checks.length ? 'checksSkipped' : 'noChecks');
+  return (
+    <div className="pr-line">
+      <button
+        className="detail-link"
+        aria-expanded={expanded}
+        title={pull.title}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <Icon name={pull.draft ? 'git-pull-request-draft' : 'git-pull-request'} />{' '}
+        <strong>PR #{pull.number}</strong>
+        <span> · {text}</span>
+        <Icon name={expanded ? 'chevron-up' : 'chevron-down'} />
+      </button>
+      {expanded && (
+        <div className="pr-checks">
+          <strong>{pull.title}</strong>
+          {pull.draft && <small>{t('prDraft')}</small>}
+          {checks.map((c, i) => (
+            <div key={i}>
+              <Icon
+                name={{ passed: 'pass', failed: 'error', pending: 'clock', skipped: 'circle-slash' }[c.state]}
+              />
+              <span>{c.name}</span>
+              <small>{t('check_' + c.state)}</small>
+            </div>
+          ))}
+          {pull.checksIncomplete && <small>{t('checksPartial')}</small>}
+          <button className="text-action" onClick={refresh}>
+            <Icon name="refresh" />
+            {t('refreshChecks')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 export function RepoDetails({ m, t, id }: { m: Model; t: T; id: string }) {
   const { data, error, signIn } = useDetails(m, 'repoInfo');
   const info = data?.info;
@@ -93,6 +158,7 @@ export function RepoDetails({ m, t, id }: { m: Model; t: T; id: string }) {
               <dd>{time(info.end)}</dd>
             </div>
           </dl>
+          {info.source === 'github' && <PullStatus key={m.repo} m={m} t={t} />}
           {info.canSignIn && (
             <button className="text-action" onClick={signIn}>
               {t('githubSignIn')}

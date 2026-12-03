@@ -7,18 +7,22 @@ const dayMs = 86400000;
 const weekday = (day: number) => new Date(day * dayMs).getUTCDay();
 const level = (count: number) => (count === 0 ? 0 : count === 1 ? 1 : count < 4 ? 2 : count < 8 ? 3 : 4);
 const rangeLabels = ['0', '1', '2–3', '4–7', '8+'];
+const isoDay = (day: number) => new Date(day * dayMs).toISOString().slice(0, 10);
+type DayFilter = { onDay: (date: string, count: number) => void; appliedDay?: string };
 
 function Calendar({
   activity,
   language,
   shallow,
+  onDay,
+  appliedDay,
   t,
 }: {
   activity: CommitActivity;
   language: string;
   shallow: boolean;
   t: T;
-}) {
+} & DayFilter) {
   const counts = useMemo(() => new Map(activity.days), [activity]);
   const first = activity.days[0][0],
     last = activity.days[activity.days.length - 1][0];
@@ -34,6 +38,7 @@ function Calendar({
   const [selection, setSelection] = useState(last);
   const [hover, setHover] = useState<number>();
   const active = Math.max(first, Math.min(last, selection));
+  const applied = appliedDay ? Date.parse(appliedDay) / dayMs : undefined;
   const activeColumn = Math.floor((active - origin) / stride);
   const shown = hover !== undefined && hover >= first && hover <= last ? hover : active;
   const formats = useMemo(
@@ -94,6 +99,11 @@ function Calendar({
     setLeft(el.scrollLeft);
   };
   const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onDay(isoDay(active), counts.get(active) ?? 0);
+      return;
+    }
     const targets: Record<string, number> = {
       ArrowLeft: active - stride,
       ArrowRight: active + stride,
@@ -133,6 +143,8 @@ function Calendar({
           tabIndex={0}
           aria-label={t('commitActivity')}
           aria-rowcount={1}
+          onClick={() => onDay(isoDay(first), activity.total)}
+          onKeyDown={onKey}
           aria-colcount={1}
           aria-activedescendant={id + '-' + first}
         >
@@ -143,6 +155,7 @@ function Calendar({
               id={id + '-' + first}
               data-day={first}
               data-count={activity.total}
+              data-filtered={appliedDay === isoDay(first) || undefined}
               aria-label={dayText(first)}
               title={dayText(first)}
             >
@@ -202,6 +215,7 @@ function Calendar({
             const day = cellDay(e.target);
             if (day !== undefined) {
               choose(day);
+              onDay(isoDay(day), counts.get(day) ?? 0);
               e.currentTarget.focus({ preventScroll: true });
             }
           }}
@@ -230,6 +244,7 @@ function Calendar({
                       className="activity-day"
                       data-day={day}
                       data-count={n}
+                      data-filtered={day === applied || undefined}
                       data-level={level(n)}
                       data-pointed={hover === day || undefined}
                       id={id + '-' + day}
@@ -270,7 +285,13 @@ function Calendar({
 }
 
 const ActivityChart = memo(Calendar);
-export function Activity({ m, t, shallow }: { m: Model; t: T; shallow: boolean }) {
+export function Activity({
+  m,
+  t,
+  shallow,
+  onDay,
+  appliedDay,
+}: { m: Model; t: T; shallow: boolean } & DayFilter) {
   const key = JSON.stringify([m.session, m.repo, m.historyId]);
   const [result, setResult] = useState<{ key: string; activity?: CommitActivity; error?: string }>();
   useEffect(() => {
@@ -292,5 +313,7 @@ export function Activity({ m, t, shallow }: { m: Model; t: T; shallow: boolean }
         {t('commitActivity')} · {current?.error ?? t(current?.activity ? 'activityEmpty' : 'loading')}
       </p>
     );
-  return <ActivityChart activity={current.activity} language={m.language} shallow={shallow} t={t} />;
+  return (
+    <ActivityChart activity={current.activity} language={m.language} {...{ shallow, t, onDay, appliedDay }} />
+  );
 }

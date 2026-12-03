@@ -53,6 +53,7 @@ try {
       'telemetry.telemetryLevel': 'off',
       'update.mode': 'none',
       'extensions.autoUpdate': false,
+      'gitOrchestrator.githubUpdates': 'off',
       'git.autofetch': false,
       'gitOrchestrator.language': 'en',
       'workbench.activityBar.location': 'default',
@@ -96,7 +97,15 @@ try {
       await change('src/service.ts', 'export const service = true;\n', 'Add service health checks');
       await git('merge', '--no-ff', 'feature/session', '-m', 'Merge session authentication');
       await change('src/config.ts', 'export const port = 4200;\n', 'Update the service configuration');
-      await git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+      const tracking = path.join(sandbox, 'api-tracking.git');
+      await git('init', '--bare', '-b', 'main', tracking);
+      await git('remote', 'add', 'origin', tracking);
+      const remoteTip = (
+        await git('commit-tree', 'HEAD^{tree}', '-p', 'HEAD~1', '-m', 'Remote deployment note')
+      ).stdout.trim();
+      await git('push', 'origin', remoteTip + ':refs/heads/main');
+      await git('fetch', 'origin');
+      await git('branch', '--set-upstream-to=origin/main', 'main');
       await fs.appendFile(path.join(dir, 'readme.txt'), 'edit\n');
     } else {
       const remote = path.join(sandbox, 'toolbar-remote.git');

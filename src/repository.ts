@@ -32,6 +32,7 @@ export interface Ref {
   oid: string;
   type: string;
   upstream: string;
+  tracking?: string;
   peeled?: string;
   symbolic?: string;
 }
@@ -202,10 +203,15 @@ export async function operation(repo: Repo) {
   }
   return 'none';
 }
-export async function snapshot(g: Git, repo: Repo, generation = 0): Promise<Snapshot> {
+export async function snapshot(
+  g: Git,
+  repo: Repo,
+  generation = 0,
+  taskRefs: string[] = [],
+): Promise<Snapshot> {
   const root = repo.root,
     bare = repo.kind === 'bare';
-  const [status, refData, index, op, config, fetch, shallowBoundary] = await Promise.all([
+  const [status, refData, index, op, config, fetch, shallowBoundary, taskTracking] = await Promise.all([
     bare
       ? Buffer.alloc(0)
       : g.bytes(root, [
@@ -234,8 +240,12 @@ export async function snapshot(g: Git, repo: Repo, generation = 0): Promise<Snap
       if (error.code !== 'ENOENT') throw error;
       return Buffer.alloc(0);
     }),
+    taskRefs.length
+      ? g.text(root, ['for-each-ref', '--format=%(refname)%00%(upstream:track,nobracket)', '--', ...taskRefs])
+      : '',
   ]);
   if (config.kind !== 'exit' || (config.code !== 0 && config.code !== 1)) throw new GitError(config);
+  const tracking = new Map(taskTracking.split('\n').map((line) => line.split('\0') as [string, string]));
   const refs: Ref[] = refData
     .toString()
     .trimEnd()
@@ -243,7 +253,7 @@ export async function snapshot(g: Git, repo: Repo, generation = 0): Promise<Snap
     .filter(Boolean)
     .map((l) => {
       const [name, oid, type, upstream, peeled, symbolic] = l.split('\0');
-      return { name, oid, type, upstream: upstream || '', peeled, symbolic };
+      return { name, oid, type, upstream: upstream || '', peeled, symbolic, tracking: tracking.get(name) };
     });
   const { headers, files } = parseStatus(status);
   let head = headers.get('branch.oid') ?? '',

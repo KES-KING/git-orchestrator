@@ -10,7 +10,10 @@ import { Engine, describeStep, createRepo } from './engine';
 import { prepare, type Plan } from './planner';
 import { actions, groups, type Action } from './actions';
 import { History } from './history';
-import { commitDetail, introducedCommits, historicalFile } from './commit-detail';
+import { commitDetail, introducedCommits, historicalFile, compareTrees, fileVersions } from './commit-detail';
+import { PullRequests } from './pull-request';
+import { WorkspaceTasks } from './task-picker';
+import { registerUpdates } from './updater';
 import { iconCatalog, loadFileTheme, installedIconRoots } from './icon-theme';
 import { branchOptions } from './branches';
 import { RepositoryDetails } from './repo-info';
@@ -45,14 +48,17 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
   private iconRevision = 0;
   private icons?: Awaited<ReturnType<typeof loadFileTheme>>;
   private reads = new Map<string, AbortController>();
-  private readonly details = new RepositoryDetails(async (signIn) => {
+  private githubToken = async (signIn: boolean) => {
     const session = await v.authentication.getSession(
       'github',
       ['repo'],
       signIn ? { createIfNone: true } : { silent: true },
     );
     return session?.accessToken;
-  });
+  };
+  private readonly details = new RepositoryDetails(this.githubToken);
+  private readonly pulls = new PullRequests(() => this.githubToken(false));
+  private readonly tasks: WorkspaceTasks;
   private readonly session = randomUUID();
   private revision = 0;
   private discovery = 0;
@@ -77,6 +83,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
   private builtinRoots = new Set<string>();
   private host = (v.env.remoteName ?? 'local') + '@' + os.hostname();
   constructor(private ctx: v.ExtensionContext) {
+    this.tasks = new WorkspaceTasks(ctx.workspaceState, this.states, this.t);
     this.prefs = ctx.workspaceState.get('prefs.v1', {});
     this.journal = new Journal(local(ctx), () => {
       this.sendState();
@@ -239,7 +246,18 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
     for (const repo of repos) this.register(repo);
     if (!this.repos.has(this.selectedId)) this.selectedId = repos[0]?.id ?? '';
     await Promise.all(repos.map((r) => this.refresh(r).catch(() => {})));
+    await this.selectTaskMember();
     this.sendState();
+  }
+  private async selectTaskMember() {
+    const task = this.tasks.summary().active;
+    const ids = task
+      ? task.members.map((member) => member.target).filter((id) => this.repos.has(id))
+      : [...this.repos.keys()];
+    if (ids.includes(this.selectedId) || (!ids.length && !this.selectedId)) return;
+    this.stopReads();
+    this.selectedId = ids[0] ?? '';
+    await this.ctx.workspaceState.update('selected.v1', this.selectedId);
   }
   private register(repo: Repo) {
     this.repos.set(repo.id, repo);
@@ -287,7 +305,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
     if (pending) return pending;
     const promise = (async () => {
       try {
-        const s = await snapshot(this.git, repo, ++this.epoch);
+        const s = await snapshot(this.git, repo, ++this.epoch, this.tasks.refsFor(repo.id));
         const old = this.states.get(repo.id);
         if (old?.id === s.id) s.generation = old.generation;
         if (this.repos.has(repo.id)) {
@@ -376,6 +394,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       historyId: s?.historyId ?? '',
       generation: s?.generation ?? 0,
       repos: this.summaries(),
+      tasks: this.tasks.summary(),
       files: this.files(s),
       iconRevision: this.iconRevision,
       iconFonts: this.icons?.fonts ?? [],
@@ -556,6 +575,8 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
         'merged',
         'branches',
         'repoInfo',
+        'pullRequest',
+        'comparePair',
         'generateMessage',
       ].includes(m.type) &&
       (m.repo !== this.selectedId || stale)
@@ -570,6 +591,19 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       return;
     }
     if (stale) throw new Error('STALE_PLAN');
+    if (m.type === 'act' && ['saveTask', 'chooseTask', 'editTask', 'removeTask'].includes(m.action!)) {
+      await this.tasks.manage(m.action!);
+      for (const member of this.tasks.summary().active?.members ?? []) {
+        const r = this.repos.get(member.repo);
+        if (r) {
+          await this.inFlight.get(r.id)?.catch(() => {});
+          await this.refresh(r).catch(() => {});
+        }
+      }
+      await this.selectTaskMember();
+      this.sendState();
+      return;
+    }
     if (
       m.type === 'act' &&
       ['add', 'init', 'clone', 'export', 'clear', 'batchFetch', 'batchPush'].includes(m.action!)
@@ -607,6 +641,8 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       m.type === 'combined' ||
       m.type === 'merged' ||
       m.type === 'repoInfo' ||
+      m.type === 'pullRequest' ||
+      m.type === 'comparePair' ||
       m.type === 'generateMessage'
     ) {
       const channel = m.type;
@@ -616,6 +652,10 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       try {
         let result: object;
         if (channel === 'activity') result = { activity: await this.history.activity(s, ctrl.signal) };
+        else if (channel === 'pullRequest')
+          result = { pull: await this.pulls.read(this.git, s, m.refresh === true, ctrl.signal) };
+        else if (channel === 'comparePair')
+          result = { comparison: await compareTrees(this.git, s, m.parent!, m.ref!, ctrl.signal) };
         else if (channel === 'repoInfo')
           result = { info: await this.details.read(this.git, s, m.signIn === true, ctrl.signal) };
         else if (channel === 'generateMessage') {
@@ -896,8 +936,11 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       await v.env.clipboard.writeText(await resolveCommit(this.git, r.root, m.ref!));
       return;
     }
-    if (a === 'historyDiff') {
-      const { file, versions, parent } = await historicalFile(this.git, s, m.ref!, m.parent, m.selection![0]);
+    if (a === 'historyDiff' || a === 'pairDiff') {
+      const { file, versions, parent } =
+        a === 'pairDiff'
+          ? await fileVersions(this.git, s, m.ref!, m.parent!, m.selection![0])
+          : await historicalFile(this.git, s, m.ref!, m.parent, m.selection![0]);
       await this.docs.diff(
         versions,
         file.label,
@@ -1083,6 +1126,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
     await this.act(repo, await this.refresh(repo), a === 'operation' ? 'action' : a);
   }
   setup() {
+    registerUpdates(this.ctx, this.t);
     this.disposables.push(
       v.window.registerWebviewViewProvider(viewId, this, {
         webviewOptions: { retainContextWhenHidden: true },

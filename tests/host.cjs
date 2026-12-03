@@ -5,6 +5,8 @@ const vscode = require('vscode');
 async function waitForFile(file) {
   const deadline = Date.now() + 75000;
   while (Date.now() < deadline) {
+    const failure = await fs.readFile(path.join(path.dirname(file), 'failed'), 'utf8').catch(() => undefined);
+    if (failure) throw new Error(failure);
     if (await fs.stat(file).catch(() => false)) return;
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
@@ -55,6 +57,7 @@ exports.run = async function () {
     'export',
     'batchFetch',
     'batchPush',
+    'checkUpdates',
   ])
     assert.ok(commands.includes('gitOrchestrator.' + c));
   if (!process.env.GO_UPGRADE_STAGE) {

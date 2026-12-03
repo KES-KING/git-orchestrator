@@ -1,6 +1,7 @@
 import type { FileMark, IconFont } from '../src/file-icons';
 import type { RecordEntry } from '../src/journal';
 import type { TodoRow } from '../src/editor';
+import type { TaskRow } from '../src/tasks';
 export type T = (key: string) => string;
 export type FileRow = {
   id: string;
@@ -48,6 +49,7 @@ export interface Model {
   language: string;
   trusted: boolean;
   repos: Summary[];
+  tasks?: { count: number; active?: { id: string; name: string; members: TaskRow[] } };
   files: FileRow[];
   total: number;
   iconRevision: number;

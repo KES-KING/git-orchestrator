@@ -51,6 +51,7 @@ export async function runInstalledUI(options, sandbox, runTests) {
             return f;
     });
     const page = frame.page();
+    page.setDefaultTimeout(12000);
     await frame.getByRole('button', { name: 'api', exact: true }).click();
     const calendar = frame.getByRole('grid', { name: 'Daily commit activity' });
     await calendar.waitFor();
@@ -75,6 +76,70 @@ export async function runInstalledUI(options, sandbox, runTests) {
       committedDays.filter((d) => d === last).length,
     );
     console.log('INSTALLED_COMMIT_CALENDAR_MATCHES_GIT');
+    await lastCell.click();
+    await waitFor(
+      async () =>
+        (await frame.locator('.commit-row').count()) === committedDays.filter((day) => day === last).length,
+    );
+    const clear = frame.getByRole('button', { name: /Clear filters/ });
+    await clear.click();
+    console.log('INSTALLED_DAY_FILTER_OK');
+    await frame.getByRole('button', { name: /Incoming commits · origin\/main/ }).click();
+    await frame.getByRole('button', { name: 'Remote deployment note', exact: true }).waitFor();
+    await frame.getByRole('button', { name: /Outgoing commits · origin\/main/ }).click();
+    await frame.getByRole('button', { name: 'Update the service configuration', exact: true }).waitFor();
+    assert.equal(await frame.locator('.commit-row').count(), 1);
+    await clear.click();
+    console.log('INSTALLED_TRACKING_RANGES_OK');
+    await frame.getByRole('button', { name: 'Initial api', exact: true }).click({ button: 'right' });
+    await frame.getByRole('menuitem', { name: 'Select for comparison' }).click();
+    await frame
+      .getByRole('button', { name: 'Update the service configuration', exact: true })
+      .press('Shift+F10');
+    await frame.getByRole('menuitem', { name: 'Compare with selected commit' }).click();
+    const comparison = frame.getByRole('complementary', { name: 'Commit comparison' });
+    await comparison.getByText('src/config.ts', { exact: true }).waitFor();
+    await comparison.getByRole('button', { name: 'Close' }).click();
+    console.log('INSTALLED_TWO_COMMIT_COMPARISON_OK');
+    const repoMenu = frame.getByRole('button', { name: 'Repository actions' });
+    await repoMenu.click();
+    await frame.getByRole('menuitem', { name: 'Save a branch task…' }).click();
+    const widget = page.locator('.quick-input-widget:visible');
+    const box = widget.locator('.monaco-inputbox input:visible').first();
+    await box.fill('Session rollout');
+    await box.press('Enter');
+    for (const name of ['api', 'web']) {
+      const row = widget.locator('.monaco-list-row').filter({ has: page.getByText(name, { exact: true }) });
+      await row.locator('input[type="checkbox"],.monaco-checkbox').first().click();
+    }
+    await box.press('Enter');
+    for (let i = 0; i < 2; i++) {
+      await widget.getByText(/Select the branch to track · /).waitFor();
+      const api = (await widget.innerText()).includes('Select the branch to track · api');
+      await widget
+        .locator('.monaco-list-row')
+        .filter({ has: page.getByText(api ? 'feature/session' : 'main', { exact: true }) })
+        .first()
+        .click();
+    }
+    await frame.getByRole('button', { name: 'Session rollout' }).waitFor();
+    await frame.getByText('Branch is not checked out', { exact: false }).waitFor();
+    await frame.locator('.task-member').filter({ hasText: 'feature/session' }).click();
+    await frame.getByRole('button', { name: 'Add session validation', exact: true }).waitFor();
+    assert.equal(
+      (
+        await promisify(execFile)('git', ['branch', '--show-current'], {
+          cwd: path.join(sandbox, 'workspace', 'api'),
+        })
+      ).stdout.trim(),
+      'main',
+    );
+    await capture(page, 'installed-branch-task');
+    await frame.getByRole('button', { name: 'Session rollout' }).click();
+    await widget.locator('.monaco-list-row').filter({ hasText: 'All repositories' }).click();
+    await frame.locator('.task-heading').waitFor({ state: 'detached' });
+    await clear.click();
+    console.log('INSTALLED_DAY_SYNC_COMPARE_AND_BRANCH_TASK_OK');
     await frame.getByRole('heading', { name: 'Changes', exact: true }).waitFor();
     await frame.getByRole('button', { name: 'readme.txt', exact: true }).waitFor();
     await frame.getByLabel('Commit message', { exact: true }).fill('worktree draft');
@@ -98,6 +163,24 @@ export async function runInstalledUI(options, sandbox, runTests) {
     await waitFor(() => fs.stat(path.join(gate, 'working-ok')));
     await capture(page, 'installed-changes');
     console.log('INSTALLED_WEBVIEW_OK');
+  } catch (error) {
+    console.error('INSTALLED_UI_FAILURE', error);
+    await fs.writeFile(path.join(gate, 'failed'), String(error));
+    const p = browser
+      ?.contexts()[0]
+      ?.pages()
+      .find((page) => page.url().includes('workbench'));
+    if (p) {
+      console.error(
+        'Quick input',
+        await p
+          .locator('.quick-input-widget:visible')
+          .allTextContents()
+          .catch(() => []),
+      );
+      await capture(p, 'installed-failure').catch(() => {});
+    }
+    throw error;
   } finally {
     await fs.writeFile(path.join(gate, 'done'), '');
     await launched;
@@ -122,7 +205,7 @@ async function standalone() {
     at: 1700000000000,
     upstream: 'origin/main',
     ahead: 1,
-    behind: 0,
+    behind: 2,
     fetchAt: 1700000000000,
     pin: i === 0,
   }));
@@ -274,6 +357,34 @@ async function standalone() {
               });
               return;
             }
+            if (m.type === 'pullRequest') {
+              reply({
+                ...response,
+                pull: {
+                  state: 'open',
+                  number: 42,
+                  title: 'Payment workflow',
+                  checks: [
+                    { name: 'Linux integration', state: 'failed' },
+                    { name: 'TypeScript', state: 'passed' },
+                  ],
+                },
+              });
+              return;
+            }
+            if (m.type === 'comparePair') {
+              reply({
+                ...response,
+                comparison: {
+                  from: m.parent,
+                  to: m.ref,
+                  added: 4,
+                  deleted: 2,
+                  files: [{ id: 'a'.repeat(64), label: 'src/payment.ts', added: 4, deleted: 2, status: 'M' }],
+                },
+              });
+              return;
+            }
             if (m.type === 'branches') {
               reply({
                 ...response,
@@ -327,9 +438,16 @@ async function standalone() {
                 offset: m.offset,
                 rows: m.offset
                   ? []
-                  : m.query.message
-                    ? rows.filter((r) => r.subject.includes(m.query.message))
-                    : rows,
+                  : m.query.direction
+                    ? rows.slice(
+                        m.query.direction === 'incoming' ? 2 : 0,
+                        m.query.direction === 'incoming' ? 4 : 1,
+                      )
+                    : m.query.day
+                      ? rows.slice(0, m.query.day === '2026-12-02' ? 0 : 3)
+                      : m.query.message
+                        ? rows.filter((r) => r.subject.includes(m.query.message))
+                        : rows,
               });
               return;
             }
@@ -377,6 +495,7 @@ async function standalone() {
     assert.equal(await calendar.getByRole('gridcell').count(), 7);
     await cell(latest - 5).click();
     assert.equal(await cell(latest - 5).getAttribute('aria-selected'), 'true');
+    await page.waitForFunction(() => document.querySelectorAll('.commit-row').length === 3);
     await calendar.press('ArrowRight');
     assert.equal(await cell(latest - 4).getAttribute('aria-selected'), 'true');
     await resizeCalendar(30);
@@ -387,6 +506,9 @@ async function standalone() {
       .locator('.activity-detail')
       .getByText(/0 commits/)
       .waitFor();
+    await cell(latest - 1).click();
+    await page.waitForFunction(() => !document.querySelector('.commit-row'));
+    await page.getByRole('button', { name: /Clear filters/ }).click();
     await page.evaluate(() => window.qaCalendar(3650, true));
     await figure.waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: 'web-client', exact: true }).click();
@@ -421,6 +543,10 @@ async function standalone() {
     const draft = page.getByLabel('Commit message', { exact: true });
     const details = page.getByRole('region', { name: 'Repository details' });
     await details.getByText('Organization', { exact: true }).waitFor();
+    await details.getByRole('button', { name: /PR #42/ }).click();
+    await details.getByText('Linux integration', { exact: true }).waitFor();
+    await capture(page, 'pull-request-checks');
+    await details.getByRole('button', { name: 'Refresh checks' }).click();
     assert.deepEqual(await details.locator('time').evaluateAll((dates) => dates.map((d) => d.dateTime)), [
       '2022-06-07T12:00:00Z',
       '2026-12-01T12:00:00Z',
@@ -428,6 +554,23 @@ async function standalone() {
     const repoButton = page.getByRole('button', { name: 'control-plane', exact: true });
     await repoButton.click();
     await details.waitFor({ state: 'hidden' });
+    const firstRepo = page
+      .locator('.repo-entry')
+      .filter({ has: page.getByRole('button', { name: 'control-plane', exact: true }) });
+    await firstRepo.getByRole('button', { name: /Incoming commits/ }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.commit-row').length === 2);
+    await page.getByRole('button', { name: 'Change 2', exact: true }).waitFor();
+    await firstRepo.getByRole('button', { name: /Outgoing commits/ }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.commit-row').length === 1);
+    await page.getByRole('button', { name: /Clear filters/ }).click();
+    await page.getByRole('button', { name: 'Change 0', exact: true }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Select for comparison' }).click();
+    await page.getByRole('button', { name: 'Change 1', exact: true }).press('Shift+F10');
+    await page.getByRole('menuitem', { name: 'Compare with selected commit' }).click();
+    const comparison = page.getByRole('complementary', { name: 'Commit comparison' });
+    await comparison.getByText('src/payment.ts', { exact: true }).waitFor();
+    await capture(page, 'commit-comparison');
+    await comparison.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('button', { name: 'Switch branch · main' }).press('ArrowDown');
     const branch = page.getByRole('menuitemradio', { name: 'main', exact: true });
     await branch.waitFor();

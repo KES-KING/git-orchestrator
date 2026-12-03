@@ -1,5 +1,16 @@
 # Git Orchestrator doğrulama ve kabul kaydı
 
+## 0.13.0 çalışma alanı ve GitHub dağıtımı
+
+| Kullanıcı akışı | Doğrulama |
+| --- | --- |
+| Takvim ve eşitleme | 211 commit aynı yazar gününe yerleştirildi. 200 ve 11 satırlık iki sayfa Git’in topolojik sırasıyla eşleşti. Ayrışan iki dalda gelen ve giden listeleri zıt yönleri gösterdi. Kurulu VS Code 1.96.0 ve 1.144.1’de gün seçimi, filtreyi kaldırma ve iki yöndeki sayaçlar sınandı. [Git testleri](../tests/workbench.test.ts) · [Kurulu panel](../scripts/ui-test.mjs) |
+| Karşılaştırma ve iş kaydı | Birbirinin doğrudan ebeveyni olmayan iki commit, yeniden adlandırılan metin dosyası ve ikili dosya ile sınandı. Sağ tık ve Shift+F10 ile açılan karşılaştırma gerçek VSIX’te çalıştı. İki deponun farklı dalları tek işe kaydedildi ve iş satırında gezinirken açık dal Git ile kontrol edildi. [Git ve worktree testleri](../tests/workbench.test.ts) |
+| Pull request | GitHub’ın herkese açık API’sinde aynı depodan açılan ve bir fork’tan gelen PR eşleştirildi. Bir kontrolü başarısız olan PR, kısmi erişim ve eski tip commit durumları kontrollü yanıtlarla sınandı. [PR testleri](../tests/workbench.test.ts) |
+| Paket doğrulama ve yükseltme | Özet, uzunluk, paket kimliği ve sürüm uyuşmazlıkları test edildi. Ayrı VS Code profilinde eski sürüm numarasıyla paketlenmiş güncelleyici, aday VSIX’i VS Code’un kurucusuna verdi. Pencere yeniden açıldığında hedef eklenti etkinleşti. Canlı GitHub Releases yükseltmesi aynı betiği parametresiz çalıştırarak doğrulanabilir. [Paket testleri](../tests/releases.test.ts) · [Yükseltme denemesi](../scripts/test-github-update.mjs) |
+
+Her GitHub sürümünün doğrulama çalışması sürüm notlarında yer alır. VSIX’in SHA-256 özeti ve kaynak commit’i aynı sürümde indirilebilir. [GitHub sürümleri](https://github.com/KES-KING/git-orchestrator/releases)
+
 ## 0.12.0 günlük commit takvimi
 
 Linux’ta Git 2.43.0 ve 2.56.1 ile 53 test geçti. Günlük sayımlar ortak ataları olan dalları, merge’leri, etiketleri, uzak takip dallarını, detached HEAD’i ve farklı saat dilimlerinde yazılmış commit’leri kapsıyor. Sığ bir klon derinleştirildiğinde aynı dal ucuyla takvimin başlangıcının geriye gittiği doğrulandı. [Git geçmişi testleri](../tests/activity.test.ts)

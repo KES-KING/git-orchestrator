@@ -1,5 +1,13 @@
 # Değişiklik günlüğü
 
+## 0.13.0 — 3 Aralık 2026
+
+- Takvimden bir gün seçerek o günün tüm dallardaki commit’lerini grafikte inceleyebilirsiniz. Depo satırındaki ↑ ve ↓ işaretleri son fetch’e göre gönderilecek ve alınacak commit’leri listeler.
+- Grafikte iki commit’i seçip değişen dosyaları, eklenen ve silinen satırları aynı panelde karşılaştırabilirsiniz. Bir dosyayı seçtiğinizde iki sürümü VS Code’un fark editöründe açılır.
+- Bir iş için farklı depoların dallarını kaydedebilirsiniz. İş görünümü açık çalışma kopyasını, yerel değişiklikleri ve izlenen uzak dala göre farkı gösterir. Depo ayrıntılarında açık GitHub PR’ının test ve derleme sonuçları bulunur.
+- İlk kurulum için bu sürümdeki **git-orchestrator.vsix** dosyasını indirip VS Code’da **Install from VSIX…** komutunu kullanın. 0.12.0 ve önceki sürümlerden bu ilk geçişi bir kez elle yapın.
+- Sonraki kararlı sürümler GitHub Releases üzerinden denetlenir. Eklenti yeni VSIX’in SHA-256 özetini, paket kimliğini ve sürümünü doğrular, kurulumu VS Code’a yaptırır. Komut Paleti’nde **Git Orchestrator: GitHub Güncellemelerini Denetle** kullanılabilir. VSIX’in yanında **SHA256SUMS** ve **build-record.json** bulunur.
+
 ## 0.12.0 — 3 Aralık 2026
 
 - Commit grafiğine, projenin ilk ve son commit’i arasındaki günlük sayıları gösteren bir takvim eklendi. Kısa geçmiş tek sırada, daha uzun geçmiş haftalık sütunlarda görünür. Fare, dokunma ve klavyeyle gün ayrıntısına erişilebilir.

@@ -38,6 +38,26 @@ Rebase için eski tabanı (hariç) ve yeni tabanı girin. Etkileşimli planda Gi
 
 Cherry-pick/revert sırasını OID’lerle girin. Merge commit için ana ebeveyn seçilir. Stash kapsamı tracked, staged, untracked veya ignored olabilir. Stash apply, pop veya drop seçiminde incelenen stash OID’si doğrulanır.
 
+## Gün, gönderim ve karşılaştırma
+
+Takvim karesine tıklayın veya oklarla odaklanıp **Enter** ya da **Boşluk** tuşuna basın. Filtre ilk sayfanın öncesine de uygulanır. Yazarın kaydedilmiş yerel günü esas alınır. Boş günde liste boş görünür. Günün yanındaki **×** ile tüm dallara dönün.
+
+Depo satırındaki **↑3** yerel dalda bulunup takip edilen dalda bulunmayan üç commit’i listeler. **↓2** ters yöndeki iki commit’i gösterir. Ekrandaki zaman son fetch’e aittir. Uzak depoyu yeniden okumak için **Fetch** kullanın. Özel bir push hedefi ya da birden fazla gönderim hedefi yapılandırdıysanız bu sayaçlar takip edilen dalı gösterir. Gerçek gönderim hedeflerini **Push** önizlemesinde görebilirsiniz.
+
+İlk commit’in sağ tık veya **Shift+F10** menüsünden **Karşılaştırmak için seç** seçeneğini kullanın. İkinci commit’te **Seçilen commit ile karşılaştır** seçeneği çıkar. İlk seçim eski, ikinci seçim yeni ağaçtır. Her dosyada eklenen ve silinen satır sayıları, yeniden adlandırmalarda iki yol, ikili dosyalarda dosya türü gösterilir. Bir dosyaya tıkladığınızda bu iki commit’teki içerikleri karşılaştırılır. Aynı ağaç içeriğinde sonuç sıfır dosyadır.
+
+## İşler ve GitHub kontrolleri
+
+**Depolar → … → Yeni iş kaydet…** içinde işe bir ad verin, çalışma alanındaki depoları işaretleyin ve her biri için yerel dal seçin. İş seçimi çalışma alanına kaydedilir. Kaydedilmiş dal başka bir açık worktree’deyse değişiklik sayısı o çalışma kopyasından gelir. Açık olmayan dalda uzak dalla arasındaki fark okunabilir. Silinen dal veya ulaşılamayan depo ayrıca belirtilir. İş adını seçerek iş değiştirebilir, **…** menüsünde üyeleri düzenleyebilir veya işi kaldırabilirsiniz. Dal satırına tıklamak geçmişi o dala göre filtreler. Çalışma kopyasında dal değiştirmek için grafiğin dal seçicisini kullanın.
+
+GitHub’da açık PR bilgisi, genişlettiğiniz deponun etkin dalı için okunur. İzlenen uzak dal tanımlıysa onun adı, diğer durumlarda yerel dalın adı kullanılır. Fork’un üst deposu da aranır. Birden fazla eşleşmede en son güncellenen açık PR görünür. **PR #…** satırını genişletmek kontrol adlarını ve sonuçları açar. **Kontrolleri yenile** yeniden sorgular. Kontrol erişimi eksikse eksik bilgi işaretlenir. Özel depolar için depo ayrıntılarındaki GitHub oturumunu kullanabilirsiniz.
+
+## GitHub güncellemeleri
+
+`gitOrchestrator.githubUpdates` makine ayarı üç değer alır. `auto` kararlı sürümü indirip VS Code’un VSIX kurucusuna verir. `notify` sürümü bildirir ve kurulumu seçmenizi bekler. `off` arka plan kontrolünü kapatır. VS Code’un `extensions.autoCheckUpdates` ayarı kapalıysa arka plan kontrolü durur. `extensions.autoUpdate` kapalıysa otomatik kurulum bildirimle yapılır. Komut Paleti’ndeki **GitHub Güncellemelerini Denetle** komutu bu ayarlarda da kullanılabilir.
+
+Güncelleyici bu projenin GitHub Releases sayfasındaki kararlı sürümleri okur. Paketi indirdikten sonra GitHub’ın yayınladığı SHA-256 özetiyle, VSIX’in içindeki eklenti kimliğiyle ve sürüm numarasıyla eşleştirir. Bildirimde **Pencereyi yeniden yükle** seçildiğinde yeni sürüm etkinleşir. 0.12.0 ve daha eski kurulumlar güncelleyiciyi ilk kez almak için güncel VSIX’i elle kurmalıdır. [Son kararlı sürüm](https://github.com/KES-KING/git-orchestrator/releases/latest) · [VS Code’da VSIX kurulumu](https://code.visualstudio.com/docs/configure/extensions/extension-marketplace#_install-from-a-vsix)
+
 ## Fetch, push, worktree ve alt projeler
 
 **Değişiklikler** başlığında sırasıyla **Fetch**, **Pull** ve **Push** bulunur. Fetch izlenen remote'u veya tek yapılandırılmış remote'u kullanır. Pull ve push, etkin dalın izlediği dala göre hedefi doldurur. Özel push yapılandırmasında veya hedef belirsizse seçimi siz yaparsınız. **… → Zorla gönder (force-with-lease)** yeniden yazdığınız geçmişi göndermek içindir. İncelemede gördüğünüz uzak commit kimliği lease'e bağlanır. Hedef bu arada değişirse Git güncellemeyi reddeder.

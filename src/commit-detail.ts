@@ -7,6 +7,17 @@ export interface HistoryFile {
   status: string;
   previous?: string;
 }
+export interface ComparedFile extends HistoryFile {
+  added: number | null;
+  deleted: number | null;
+}
+export interface TreeComparison {
+  from: string;
+  to: string;
+  files: ComparedFile[];
+  added: number;
+  deleted: number;
+}
 export interface CommitDetail {
   oid: string;
   message: string;
@@ -191,6 +202,11 @@ export async function historicalFile(
 ) {
   const { parents } = await metadata(g, s, oid);
   const parent = comparisonParent(parents, requested);
+  return fileVersions(g, s, oid, parent, id);
+}
+export async function fileVersions(g: Git, s: Snapshot, oid: string, parent: string | null, id: string) {
+  checkOid(oid);
+  if (parent) checkOid(parent);
   const record = (await changedFiles(g, s, oid, parent)).find((r) => r.file.id === id);
   if (!record) throw new Error('STALE_DIFF');
   const blob = (id: string, mode: string) =>
@@ -201,4 +217,69 @@ export async function historicalFile(
         : g.bytes(s.repo.root, ['cat-file', 'blob', id], { limit: 4 * 1024 * 1024 });
   const versions = await Promise.all([blob(record.from, record.fromMode), blob(record.to, record.toMode)]);
   return { file: record.file, versions, parent };
+}
+
+export async function compareTrees(
+  g: Git,
+  s: Snapshot,
+  from: string,
+  to: string,
+  signal?: AbortSignal,
+): Promise<TreeComparison> {
+  checkOid(from);
+  checkOid(to);
+  const [entries, data] = await Promise.all([
+    changedFiles(g, s, to, from, signal),
+    g.bytes(
+      s.repo.root,
+      [
+        'diff-tree',
+        '--no-commit-id',
+        '-r',
+        '-M',
+        '--numstat',
+        '-z',
+        '--no-ext-diff',
+        '--no-textconv',
+        from,
+        to,
+        '--',
+      ],
+      { signal },
+    ),
+  ]);
+  const stats = new Map<string, Pick<ComparedFile, 'added' | 'deleted'>>();
+  const records = fields(data);
+  for (let i = 0; i < records.length;) {
+    const row = records[i++],
+      tab = row.indexOf(9),
+      end = row.indexOf(9, tab + 1);
+    if (tab < 1 || end < 0) throw new Error('DIFF_FORMAT');
+    const path = row.subarray(end + 1);
+    const before = path.length ? path : records[i++],
+      after = path.length ? path : records[i++];
+    if (!before || !after) throw new Error('DIFF_FORMAT');
+    const count = (b: Buffer) => {
+      const text = b.toString('ascii');
+      if (text === '-') return null;
+      if (!/^\d+$/.test(text)) throw new Error('DIFF_FORMAT');
+      return Number(text);
+    };
+    stats.set(hash(to, from, before, after), {
+      added: count(row.subarray(0, tab)),
+      deleted: count(row.subarray(tab + 1, end)),
+    });
+  }
+  const files = entries.map(({ file }) => {
+    const numbers = stats.get(file.id);
+    if (!numbers) throw new Error('DIFF_FORMAT');
+    return { ...file, ...numbers };
+  });
+  return {
+    from,
+    to,
+    files,
+    added: files.reduce((sum, f) => sum + (f.added ?? 0), 0),
+    deleted: files.reduce((sum, f) => sum + (f.deleted ?? 0), 0),
+  };
 }

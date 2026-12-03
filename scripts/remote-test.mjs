@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 const exec = promisify(execFile),
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'orchestrator-remote-'));
+const liveUpdate = process.env.GO_TEST_GITHUB_UPDATE === '1';
 const name = 'git-orchestrator-test-' + randomUUID(),
   binary = process.env.GO_VSCODE_BIN ?? '/usr/share/code/code',
   plugins = process.env.GO_REMOTE_PLUGINS;
@@ -78,8 +79,9 @@ async function visit(protocol) {
     'chat.disableAIFeatures': true,
     'telemetry.telemetryLevel': 'off',
     'update.mode': 'none',
-    'extensions.autoCheckUpdates': false,
-    'extensions.autoUpdate': false,
+    'extensions.autoCheckUpdates': liveUpdate,
+    'extensions.autoUpdate': liveUpdate,
+    'gitOrchestrator.githubUpdates': liveUpdate ? 'auto' : 'off',
     'git.autofetch': false,
     'remote.SSH.configFile': path.join(dir, 'ssh.config'),
     'remote.SSH.remotePlatform': { 'git-orchestrator-fixture': 'linux' },
@@ -150,6 +152,22 @@ async function visit(protocol) {
     });
     await frame.getByRole('button', { name: 'workspace', exact: true }).click();
     await frame.getByRole('heading', { name: 'Unstaged changes 1', exact: true }).waitFor();
+    if (liveUpdate) {
+      const record = JSON.parse(await fs.readFile('artifacts/build-record.json', 'utf8'));
+      const bundle = record.files.find((f) => f.name === 'extension/dist/extension.cjs');
+      const target =
+        '/home/ubuntu/.vscode-server/extensions/' +
+        record.extension +
+        '-' +
+        record.version +
+        '/dist/extension.cjs';
+      await wait(
+        async () =>
+          (await docker('exec', containerId, 'sha256sum', target)).stdout.split(' ')[0] === bundle.sha256,
+        120,
+      );
+      console.log('REMOTE_GITHUB_RELEASE_INSTALLED', protocol, record.version);
+    }
     const count = (
       await docker(
         'exec',
@@ -340,7 +358,7 @@ try {
     'absent',
   );
   const pkg = JSON.parse(await fs.readFile('package.json', 'utf8')),
-    extension = pkg.publisher + '.' + pkg.name + '-' + pkg.version;
+    extension = pkg.publisher + '.' + pkg.name + '-' + (liveUpdate ? '0.0.1' : pkg.version);
   await docker(
     'exec',
     containerId,
@@ -350,6 +368,20 @@ try {
     'fixture',
     extension,
   );
+  if (liveUpdate) {
+    assert.equal(
+      protocols.length,
+      1,
+      'Each live update test starts with one independent remote extension store',
+    );
+    const seed = path.join(dir, 'seed-package.json');
+    await fs.writeFile(seed, JSON.stringify({ ...pkg, version: '0.0.1' }));
+    await docker(
+      'cp',
+      seed,
+      containerId + ':/home/ubuntu/.vscode-server/extensions/' + extension + '/package.json',
+    );
+  }
   if (process.env.GO_SERVER_ARCHIVE && process.env.GO_SERVER_COMMIT) {
     assert.match(process.env.GO_SERVER_COMMIT, /^[a-f0-9]{40}$/);
     await docker('cp', process.env.GO_SERVER_ARCHIVE, containerId + ':/tmp/server.tgz');

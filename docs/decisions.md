@@ -12,10 +12,12 @@
 | Uzak gönderim | Kaynak ref/OID, hedef ref ve her push URL’si önizlemede sabitlenir. Normal push, lease ve silme ayrı niyetlerdir. Sunucu yanıtı kaybolduğunda aynı hedef okunur ve otomatik gönderim tekrarlanmaz. | Yeni transport, imza veya endpoint politikası eklenirse. |
 | Yerel veri | Taslak ve düzen workspace’e bağlıdır. Journal sürümlüdür. Yedekler ayrı storage alanındadır. Teşhis dışa aktarımı izin listesine dayanır. Genel Git ve kullanıcı ortamı dışa aktarılmaz. | Yeni alan, saklama süresi veya depolama biçimi gerektiğinde. |
 | Sürüm tabanı | Manifest ve tipler VS Code 1.96.0 tabanını kullanır. Git alt sınırı 2.43’tür. Kısmi klonlarda otomatik ağ erişimi kapalıdır. Derleme araçları npm kilit dosyasında sabittir. | Destek matrisinde yeni sürüm veya API yer aldığında. |
-| Paket kimliği | `local-preview.git-orchestrator@0.12.0` yalnız önizleme paket kimliğidir. Depodaki GPLv3 ve özgün amblemler korunur. Paket sahibinin Marketplace publisher kararı ayrıca alınır. | Bölüm 27 kabul kaydı kapanıp gerçek yayın kimliği belirlendiğinde. |
+| Paket kimliği | `local-preview.git-orchestrator` GitHub Releases dağıtımında mevcut profilleri yükseltebilmek için korunan paket kimliğidir. Depodaki GPLv3 ve özgün amblemler korunur. Paket sahibinin Marketplace publisher kararı ayrıca alınır. | Bölüm 27 kabul kaydı kapanıp gerçek yayın kimliği belirlendiğinde. |
 
 ## Paketleme ve dağıtım
 
 `npm ci && npm test && npm run package` doğrulanacak VSIX’i, SHA-256 dosyasını ve derleme kaydını üretir. Kayıt, kaynak HEAD’ini, çalışma ağacının değişiklik durumunu, paket girdilerinin özetini, araç sürümlerini ve arşiv dosyalarının özetlerini içerir.
 
 GitHub Actions doğrulama iş akışı aynı VSIX’i minimum/kararlı VS Code üzerinde Linux, Windows ve macOS işlerine dağıtır. İş akışının repoda bulunması, uzak işlerin çalıştığına ilişkin kanıt oluşturmaz. Yayın iş akışı manuel tetiklenir. Sahip, Marketplace’te repository ve workflow için trusted publishing eşlemesini ve `marketplace` ortamındaki `MARKETPLACE_PUBLISHER` değerini tanımlar. İş akışı başarılı doğrulama çalışmasının commit’ini, incelenen paketin hash’ini ve publisher’ı eşleştirir. OIDC ile aynı VSIX’i gönderir. Yerel önizleme yayıncı kimliği bu adımı geçemez. [Microsoft yayın rehberi](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)
+
+GitHub sürümleri **Publish GitHub release** iş akışıyla yayımlanır. Girdi olarak aynı `main` commit’indeki başarılı **Verify extension** çalışmasının numarasını alır. İş akışı doğrulanmış VSIX’i, SHA-256 dosyasını ve derleme kaydını taslağa yükler. GitHub’ın her dosya için kaydettiği özeti doğrulayınca sürümü kararlı olarak açar. [GitHub yayın iş akışı](../.github/workflows/github-release.yml)

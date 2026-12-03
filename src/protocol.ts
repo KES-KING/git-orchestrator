@@ -8,6 +8,11 @@ export const extra = [
   'compare',
   'detail',
   'historyDiff',
+  'pairDiff',
+  'chooseTask',
+  'saveTask',
+  'editTask',
+  'removeTask',
   'copyOid',
   'check',
   'reflog',
@@ -46,6 +51,8 @@ export interface Request {
     | 'activity'
     | 'branches'
     | 'repoInfo'
+    | 'pullRequest'
+    | 'comparePair'
     | 'generateMessage'
     | 'commitDetail'
     | 'combined'
@@ -65,6 +72,7 @@ export interface Request {
   text?: string;
   quick?: boolean;
   signIn?: boolean;
+  refresh?: boolean;
   offset?: number;
   query?: Record<string, string>;
   job?: string;
@@ -92,6 +100,8 @@ const keys: Record<Request['type'], string[]> = {
   draft: ['repo', 'snapshot', 'generation', 'text'],
   branches: ['repo', 'snapshot', 'generation'],
   repoInfo: ['repo', 'snapshot', 'generation', 'signIn'],
+  pullRequest: ['repo', 'snapshot', 'generation', 'refresh'],
+  comparePair: ['repo', 'snapshot', 'generation', 'ref', 'parent'],
   generateMessage: ['repo', 'snapshot', 'generation'],
   history: ['repo', 'snapshot', 'generation', 'query', 'offset'],
   activity: ['repo', 'snapshot', 'generation', 'historyId'],
@@ -152,6 +162,7 @@ export function parseRequest(x: unknown): Request {
   )
     throw new Error('INVALID_REQUEST');
   if (m.signIn !== undefined && typeof m.signIn !== 'boolean') throw new Error('INVALID_REQUEST');
+  if (m.refresh !== undefined && typeof m.refresh !== 'boolean') throw new Error('INVALID_REQUEST');
   if (
     m.action === 'branchSwitch' &&
     m.ref !== undefined &&
@@ -160,14 +171,19 @@ export function parseRequest(x: unknown): Request {
     throw new Error('INVALID_REF');
   const objectId = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
   if (
-    (['commitDetail', 'combined', 'merged'].includes(String(m.type)) ||
-      ['historyDiff', 'copyOid'].includes(String(m.action))) &&
+    (['commitDetail', 'combined', 'merged', 'comparePair'].includes(String(m.type)) ||
+      ['historyDiff', 'copyOid', 'pairDiff'].includes(String(m.action))) &&
     (typeof m.ref !== 'string' || !objectId.test(m.ref))
   )
     throw new Error('INVALID_OID');
   if (m.parent !== undefined && (typeof m.parent !== 'string' || !objectId.test(m.parent)))
     throw new Error('INVALID_PARENT');
-  if (m.action === 'historyDiff' && (!Array.isArray(m.selection) || m.selection.length !== 1))
+  if ((m.type === 'comparePair' || m.action === 'pairDiff') && typeof m.parent !== 'string')
+    throw new Error('INVALID_PARENT');
+  if (
+    ['historyDiff', 'pairDiff'].includes(String(m.action)) &&
+    (!Array.isArray(m.selection) || m.selection.length !== 1)
+  )
     throw new Error('INVALID_SELECTION');
   if (
     m.type === 'act' &&
@@ -193,13 +209,27 @@ export function parseRequest(x: unknown): Request {
       typeof m.query !== 'object' ||
       Object.entries(m.query).some(
         ([k, v]) =>
-          !['author', 'ref', 'path', 'since', 'until', 'message'].includes(k) ||
+          !['author', 'ref', 'path', 'since', 'until', 'message', 'day', 'direction'].includes(k) ||
           typeof v !== 'string' ||
           v.length > 2048 ||
           v.includes('\0'),
       ))
   )
     throw new Error('INVALID_QUERY');
+  if (m.query) {
+    const q = m.query as Record<string, string>;
+    if ((q.day !== undefined || q.direction !== undefined) && Object.keys(q).length !== 1)
+      throw new Error('INVALID_QUERY');
+    if (
+      q.day !== undefined &&
+      (!/^\d{4}-\d{2}-\d{2}$/.test(q.day) ||
+        !Number.isFinite(Date.parse(q.day)) ||
+        new Date(q.day).toISOString().slice(0, 10) !== q.day)
+    )
+      throw new Error('INVALID_QUERY');
+    if (q.direction !== undefined && !['incoming', 'outgoing'].includes(q.direction))
+      throw new Error('INVALID_QUERY');
+  }
   for (const k of ['job', 'editId'])
     if (m[k] !== undefined && (typeof m[k] !== 'string' || !/^[a-f0-9-]{36}$/.test(m[k] as string)))
       throw new Error('INVALID_REQUEST');

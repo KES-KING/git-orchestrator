@@ -20,5 +20,7 @@
   "parallel": "Eşzamanlı en fazla Git süreci.",
   "exclude": "Keşfe dahil edilmeyen dizin adları.",
   "autoFetchMinutes": "İsteğe bağlı otomatik getirme aralığı (dakika). Sıfır kapatır.",
-  "autoFetchRemote": "Otomatik getirme için remote adı. Başarısız getirmede o depo için zamanlama durur."
+  "autoFetchRemote": "Otomatik getirme için remote adı. Başarısız getirmede o depo için zamanlama durur.",
+  "checkUpdates": "GitHub Güncellemelerini Denetle",
+  "githubUpdates": "GitHub Releases güncellemelerini otomatik kur, bildir veya kapat. Otomatik denetim VS Code güncelleme ayarlarını izler."
 }

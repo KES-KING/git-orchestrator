@@ -20,5 +20,7 @@
   "parallel": "Maximum concurrent Git processes.",
   "exclude": "Directory names excluded from discovery.",
   "autoFetchMinutes": "Interval for opt-in background fetch, in minutes. Zero disables it.",
-  "autoFetchRemote": "Named remote for background fetch. A failed background fetch pauses this repository."
+  "autoFetchRemote": "Named remote for background fetch. A failed background fetch pauses this repository.",
+  "checkUpdates": "Check for GitHub Updates",
+  "githubUpdates": "Automatically install stable GitHub releases, notify, or disable background checks. Background updates respect VS Code update preferences."
 }
