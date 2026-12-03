@@ -2,6 +2,7 @@
   "open": "Git Orchestrator’u aç",
   "refresh": "Depoları yenile",
   "add": "Depo ekle",
+  "removeRepo": "Depoyu listeden kaldır",
   "init": "Depo başlat",
   "clone": "Depo klonla",
   "operation": "Depo işlemi seç",

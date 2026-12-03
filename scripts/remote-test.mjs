@@ -169,19 +169,7 @@ async function visit(protocol) {
       console.log('REMOTE_GITHUB_RELEASE_INSTALLED', protocol, record.version);
     }
     const count = (
-      await docker(
-        'exec',
-        '-w',
-        remotePath,
-        containerId,
-        'git',
-        'rev-list',
-        '--count',
-        '--branches',
-        '--remotes',
-        '--tags',
-        'HEAD',
-      )
+      await docker('exec', '-w', remotePath, containerId, 'git', 'rev-list', '--count', 'HEAD')
     ).stdout.trim();
     await frame
       .locator('.activity-calendar strong')

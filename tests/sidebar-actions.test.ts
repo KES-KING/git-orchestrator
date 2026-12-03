@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture } from './fixture';
 import { History } from '../src/history';
-import { branchOptions, switchParams } from '../src/branches';
+import { branchOptions, deletionNeedsBackup, switchParams } from '../src/branches';
+import { repositoryList, updateRepositoryList } from '../src/storage';
 import { githubRepository, RepositoryDetails } from '../src/repo-info';
 import { stagedPatch, summarizeIndex, verifyIndex, messageForIndex } from '../src/commit-message';
 import { toolbarTarget } from '../src/remote';
 import { parseRequest } from '../src/protocol';
 
-test('switching local and remote branches preserves history of every branch and tracks the selected ref', async (t) => {
+test('a branch switch scopes graph, calendar and day results to the checked out tip, with a separate all-branch view', async (t) => {
   const f = await fixture(t);
   await f.commit('base', 'start', 'Base');
   await f.run('switch', '-c', 'feature/session');
@@ -37,8 +38,22 @@ test('switching local and remote branches preserves history of every branch and 
   target = await switchParams(s, 'refs/heads/feature/session', [], chooseName);
   assert.equal((await f.act('branchSwitch', target)).outcome, 'succeeded');
   assert.equal((await f.state()).branch, 'feature/session');
-  const history = await new History(f.g).page(await f.state());
-  assert.ok(history.some((r) => r.oid === main) && history.some((r) => r.oid === tip));
+  const history = new History(f.g);
+  const side = await f.state(),
+    range = await history.range(side, 'branch');
+  const branchRows = await history.page(side, {}, undefined, range);
+  assert.equal(branchRows.length, 2);
+  assert.equal(branchRows[0].oid, tip);
+  assert.ok(!branchRows.some((r) => r.oid === main));
+  assert.equal((await history.activity(side, undefined, range)).total, 2);
+  const day = branchRows[0].authorTime.slice(0, 10);
+  assert.ok(!(await history.page(side, { day }, undefined, range)).some((r) => r.oid === main));
+  const allRange = await history.range(side, 'all');
+  assert.ok((await history.page(side, {}, undefined, allRange)).some((r) => r.oid === main));
+  assert.equal((await history.activity(side, undefined, allRange)).total, 3);
+  assert.ok((await history.page(side, { day }, undefined, allRange)).some((r) => r.oid === main));
+  const mainRange = await history.range(side, 'branch', 'refs/heads/main');
+  assert.ok(!(await history.page(side, {}, undefined, mainRange)).some((r) => r.oid === tip));
   await f.run('update-ref', 'refs/remotes/origin/main', main);
   const other = await switchParams(
     await f.state(),
@@ -48,6 +63,74 @@ test('switching local and remote branches preserves history of every branch and 
   );
   assert.equal(other.name, 'alternate');
   await assert.rejects(switchParams(s, 'refs/tags/main', [], chooseName), /INVALID_REF/);
+});
+
+test('creating and switching in one Git operation preserves the index, supports unborn HEAD and rejects an existing name', async (t) => {
+  const f = await fixture(t);
+  await f.write('draft', 'staged');
+  await f.run('add', 'draft');
+  await f.write('draft', 'working');
+  const create = (name: string) => f.act('branchCreate', { name, switchAfterCreate: true });
+  assert.equal((await create('first')).verified, true);
+  assert.equal((await f.state()).branch, 'first');
+  await f.run('commit', '-m', 'first commit');
+  await f.run('add', 'draft');
+  await f.write('draft', 'more');
+  const before = await f.state();
+  assert.equal((await create('team/test')).verified, true);
+  const after = await f.state();
+  assert.equal(after.head, before.head);
+  assert.equal(after.index, before.index);
+  assert.deepEqual(after.files, before.files);
+  await assert.rejects(create('first'), /BRANCH_EXISTS/);
+  assert.equal((await f.state()).branch, 'team/test');
+});
+
+test('local deletion distinguishes merged, unmerged and checked-out worktrees and stale targets', async (t) => {
+  const f = await fixture(t);
+  await f.commit('a', 'a', 'Shared');
+  await f.run('branch', 'merged');
+  await f.run('switch', '-c', 'test');
+  const tip = await f.commit('b', 'b', 'Test only');
+  await f.run('switch', 'main');
+  const s = await f.state();
+  assert.equal(await deletionNeedsBackup(f.g, s, 'merged'), false);
+  assert.equal(await deletionNeedsBackup(f.g, s, 'test'), true);
+  await assert.rejects(deletionNeedsBackup(f.g, s, 'main'), /BRANCH_IN_USE/);
+  const plan = await f.plan('branchForceDelete', { name: 'test' });
+  await f.run('update-ref', 'refs/heads/test', s.head!);
+  assert.equal((await f.engine.execute(plan.id, plan.token)).verified, false);
+  await f.run('update-ref', 'refs/heads/test', tip);
+  const saveRef = f.recovery.ref.bind(f.recovery);
+  f.recovery.ref = async (repo, oid) => {
+    const saved = await saveRef(repo, oid);
+    await f.run('update-ref', 'refs/heads/test', s.head!);
+    return saved;
+  };
+  assert.equal((await f.act('branchForceDelete', { name: 'test' })).verified, false);
+  assert.equal(await f.run('rev-parse', 'refs/heads/test'), s.head);
+  f.recovery.ref = saveRef;
+  await f.run('update-ref', 'refs/heads/test', tip);
+  await f.run('worktree', 'add', '../linked', 'merged');
+  assert.ok(branchOptions(await f.state()).find((b) => b.name === 'merged')?.checkedOut);
+  await assert.rejects(deletionNeedsBackup(f.g, await f.state(), 'merged'), /BRANCH_IN_USE/);
+  const removed = await f.act('branchForceDelete', { name: 'test' });
+  assert.equal(removed.verified, true);
+  assert.equal(await f.run('rev-parse', removed.recovery!), tip);
+});
+
+test('workspace repository visibility migrates manual roots and re-adds only the selected worktree', () => {
+  const a = { root: '/a', id: 'repo-a' },
+    b = { root: '/linked', id: 'repo-b' };
+  const saved = new Map<string, unknown>([['roots.v1', [a.root]]]);
+  const store = { get: <T>(k: string) => saved.get(k) as T | undefined, update: async () => {} };
+  const list = updateRepositoryList(updateRepositoryList(repositoryList(store), b, false), a, false);
+  assert.deepEqual(list, { manual: [], hidden: [b.id, a.id] });
+  saved.set('repositoryList.v1', list);
+  assert.deepEqual(repositoryList(store), list);
+  const restored = updateRepositoryList(repositoryList(store), a, true);
+  assert.deepEqual(restored, { manual: [a.root], hidden: [b.id] });
+  assert.deepEqual(updateRepositoryList(restored, a, true), restored);
 });
 
 test('repository timeline has real local dates, verified user or organization ownership, and scoped GitHub credentials', async (t) => {

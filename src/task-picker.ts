@@ -15,11 +15,17 @@ export class WorkspaceTasks {
   ) {
     this.value = store.get<TaskState>('branchTasks.v1') ?? { tasks: [] };
   }
-  summary() {
+  summary(hidden: readonly string[] = []) {
     const active = this.value.tasks.find((task) => task.id === this.value.active);
     return {
       count: this.value.tasks.length,
-      active: active && { id: active.id, name: active.name, members: taskRows(active, this.states) },
+      active: active && {
+        id: active.id,
+        name: active.name,
+        members: taskRows(active, this.states).filter(
+          (m) => !hidden.includes(m.repo) && !hidden.includes(m.target),
+        ),
+      },
     };
   }
   refsFor(repo: string) {

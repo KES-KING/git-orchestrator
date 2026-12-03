@@ -15,7 +15,7 @@ import { PullRequests } from './pull-request';
 import { WorkspaceTasks } from './task-picker';
 import { registerUpdates } from './updater';
 import { iconCatalog, loadFileTheme, installedIconRoots } from './icon-theme';
-import { branchOptions } from './branches';
+import { branchOptions, deletionNeedsBackup } from './branches';
 import { RepositoryDetails } from './repo-info';
 import { messageForIndex } from './commit-message';
 import { suggestWithModel } from './message-model';
@@ -23,7 +23,7 @@ import { deletionSide, rangeIds, type ChangeGroup } from './change-groups';
 import { parameters, pick, many, input, destination, Dismissed } from './dialogs';
 import { parseRequest, type Request } from './protocol';
 import { Documents, inspect } from './inspector';
-import { preferences, type Preference } from './storage';
+import { preferences, repositoryList, updateRepositoryList, type Preference } from './storage';
 import { translator } from './strings';
 import { type TodoRow, editorSession } from './editor';
 import { diagnose } from './diagnostics';
@@ -73,6 +73,8 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
   private fetchPaused = new Set<string>();
   private timers = new Map<string, NodeJS.Timeout>();
   private prefs: Record<string, Pref>;
+  private list: ReturnType<typeof repositoryList>;
+  private listWrite = Promise.resolve();
   private docs: Documents;
   private git!: Git;
   private engine!: Engine;
@@ -85,6 +87,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
   private host = (v.env.remoteName ?? 'local') + '@' + os.hostname();
   constructor(private ctx: v.ExtensionContext) {
     this.tasks = new WorkspaceTasks(ctx.workspaceState, this.states, this.t);
+    this.list = repositoryList(ctx.workspaceState);
     this.prefs = ctx.workspaceState.get('prefs.v1', {});
     this.journal = new Journal(local(ctx), () => {
       this.sendState();
@@ -109,7 +112,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
     this.git = new Git(
       await resolveBinary(config().inspect<string>('gitPath')?.globalValue ?? '', [
         ...folderPaths(),
-        ...this.manual(),
+        ...this.list.manual,
       ]),
       () => v.workspace.isTrusted,
       config().get('processLimit', 4),
@@ -222,36 +225,55 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       }),
     );
   }
-  private manual() {
-    return this.ctx.workspaceState.get<string[]>('roots.v1', []);
-  }
   private async discoverAll() {
     const run = ++this.discovery;
     this.trust();
-    const repos = await discover(
+    const found = await discover(
       this.git,
       this.host,
-      [...folderPaths(), ...this.manual(), ...this.builtinRoots],
+      [...this.list.manual, ...folderPaths(), ...this.builtinRoots],
       config().get('discoveryDepth', 3),
       config().get('exclude', ['node_modules', 'dist', 'target', 'vendor', 'build', '.venv']),
     );
     if (run !== this.discovery) return;
+    const hidden = new Set(this.list.hidden);
+    const repos = found.filter((r) => !hidden.has(r.id));
     const ids = new Set(repos.map((r) => r.id));
-    for (const id of this.repos.keys())
-      if (!ids.has(id)) {
-        this.repos.delete(id);
-        this.states.delete(id);
-        this.watchers.get(id)?.dispose();
-        this.watchers.delete(id);
-      }
+    for (const id of this.repos.keys()) if (!ids.has(id)) this.unregister(id);
     for (const repo of repos) this.register(repo);
-    if (!this.repos.has(this.selectedId)) this.selectedId = repos[0]?.id ?? '';
     await Promise.all(repos.map((r) => this.refresh(r).catch(() => {})));
     await this.selectTaskMember();
     this.sendState();
   }
+  private unregister(id: string) {
+    this.repos.delete(id);
+    this.states.delete(id);
+    this.errors.delete(id);
+    clearTimeout(this.timers.get(id));
+    this.timers.delete(id);
+    this.watchers.get(id)?.dispose();
+    this.watchers.delete(id);
+  }
+  private setListed(repo: Repo, include: boolean) {
+    const write = this.listWrite.then(async () => {
+      const next = updateRepositoryList(this.list, repo, include);
+      await this.ctx.workspaceState.update('repositoryList.v1', next);
+      this.list = next;
+      ++this.discovery;
+      if (include) this.register(repo);
+      else this.unregister(repo.id);
+    });
+    this.listWrite = write.catch(() => {});
+    return write;
+  }
+  private async removeRepo(repo: Repo) {
+    await this.setListed(repo, false);
+    await this.selectTaskMember();
+    this.sendState();
+    await this.discoverAll();
+  }
   private async selectTaskMember() {
-    const task = this.tasks.summary().active;
+    const task = this.tasks.summary(this.list.hidden).active;
     const ids = task
       ? task.members.map((member) => member.target).filter((id) => this.repos.has(id))
       : [...this.repos.keys()];
@@ -283,10 +305,13 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
   }
   private async addRoot(root: string, persist = false) {
     const repo = await identify(this.git, this.host, root);
-    this.register(repo);
-    if (persist)
-      await this.ctx.workspaceState.update('roots.v1', [...new Set([...this.manual(), repo.root])]);
-    await this.refresh(repo);
+    if (persist) {
+      await this.setListed(repo, true);
+      await this.discoverAll();
+    } else if (!this.list.hidden.includes(repo.id)) {
+      this.register(repo);
+      await this.refresh(repo);
+    }
     return repo;
   }
   private schedule(root: string) {
@@ -316,7 +341,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
         if (this.bootEntries.delete(repo.id)) await this.journal.reconcile(repo.id, s.head, s.operation);
         return s;
       } catch (e) {
-        this.errors.set(repo.id, diagnose(e).code);
+        if (this.repos.has(repo.id)) this.errors.set(repo.id, diagnose(e).code);
         throw e;
       } finally {
         this.inFlight.delete(repo.id);
@@ -398,7 +423,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       historyId: s?.historyId ?? '',
       generation: s?.generation ?? 0,
       repos: this.summaries(),
-      tasks: this.tasks.summary(),
+      tasks: this.tasks.summary(this.list.hidden),
       files: this.files(s),
       iconRevision: this.iconRevision,
       iconFonts: this.icons?.fonts ?? [],
@@ -589,6 +614,10 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       return;
     }
     if (m.repo !== this.selectedId) throw new Error('WRONG_TARGET');
+    if (m.type === 'act' && m.action === 'removeRepo' && repo) {
+      await this.removeRepo(repo);
+      return;
+    }
     if (m.type === 'cancel') {
       if (repo && this.journal.entries.some((j) => j.repo === repo.id && j.id === m.job && !j.finished))
         this.engine.cancel(m.job!);
@@ -655,8 +684,16 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       this.reads.set(channel, ctrl);
       try {
         let result: object;
-        if (channel === 'activity') result = { activity: await this.history.activity(s, ctrl.signal) };
-        else if (channel === 'pullRequest')
+        if (channel === 'activity' || channel === 'history') {
+          const range = await this.history.range(s, m.scope ?? 'branch', m.ref);
+          result =
+            channel === 'activity'
+              ? { activity: await this.history.activity(s, ctrl.signal, range) }
+              : {
+                  rows: await this.history.page(s, { ...m.query, offset: m.offset }, ctrl.signal, range),
+                  offset: m.offset,
+                };
+        } else if (channel === 'pullRequest')
           result = { pull: await this.pulls.read(this.git, s, m.refresh === true, ctrl.signal) };
         else if (channel === 'comparePair')
           result = { comparison: await compareTrees(this.git, s, m.parent!, m.ref!, ctrl.signal) };
@@ -666,37 +703,32 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
           result = await messageForIndex(this.git, s, this.language, ctrl.signal, suggestWithModel);
         } else
           result =
-            channel === 'history'
+            channel === 'combined'
               ? {
-                  rows: await this.history.page(s, { ...m.query, offset: m.offset }, ctrl.signal),
-                  offset: m.offset,
+                  text: await this.git.text(
+                    repo.root,
+                    [
+                      'show',
+                      '--cc',
+                      '--format=',
+                      '--no-color',
+                      '--no-notes',
+                      '--no-show-signature',
+                      '--no-ext-diff',
+                      '--no-textconv',
+                      '--patch',
+                      m.ref!,
+                      '--',
+                    ],
+                    { signal: ctrl.signal, limit: 4 * 1024 * 1024 },
+                  ),
                 }
-              : channel === 'combined'
+              : channel === 'merged'
                 ? {
-                    text: await this.git.text(
-                      repo.root,
-                      [
-                        'show',
-                        '--cc',
-                        '--format=',
-                        '--no-color',
-                        '--no-notes',
-                        '--no-show-signature',
-                        '--no-ext-diff',
-                        '--no-textconv',
-                        '--patch',
-                        m.ref!,
-                        '--',
-                      ],
-                      { signal: ctrl.signal, limit: 4 * 1024 * 1024 },
-                    ),
+                    rows: await introducedCommits(this.git, s, m.ref!, m.offset ?? 0, ctrl.signal),
+                    offset: m.offset,
                   }
-                : channel === 'merged'
-                  ? {
-                      rows: await introducedCommits(this.git, s, m.ref!, m.offset ?? 0, ctrl.signal),
-                      offset: m.offset,
-                    }
-                  : { detail: await commitDetail(this.git, s, m.ref!, m.parent, ctrl.signal) };
+                : { detail: await commitDetail(this.git, s, m.ref!, m.parent, ctrl.signal) };
         if (!ctrl.signal.aborted) await reply(channel, result);
       } catch (e) {
         if (!ctrl.signal.aborted) await reply('readError', { message: this.errorText(e) });
@@ -743,6 +775,8 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       m.text !== undefined,
       m.quick,
     );
+    const unmerged = a === 'branchDelete' && !!m.ref && (await deletionNeedsBackup(this.git, s, p.name!));
+    if (unmerged) a = 'branchForceDelete';
     const build = () => prepare(this.git, this.engine.recovery, s, a, p);
     let plan: Plan;
     if (
@@ -776,6 +810,21 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
         credential.close();
       }
     } else plan = await build();
+    if (['branchDelete', 'branchForceDelete', 'deleteRemoteBranch'].includes(a)) {
+      const remote = a === 'deleteRemoteBranch';
+      const title = this.t(remote ? 'deleteRemotePrompt' : 'deleteLocalPrompt').replace('{branch}', () =>
+        remote ? p.remote + '/' + p.target : p.name!,
+      );
+      const detail = [
+        path.basename(s.repo.root),
+        a === 'branchForceDelete'
+          ? this.t(unmerged ? 'deleteUnmergedDetail' : 'deleteBackupDetail')
+          : this.t(remote ? 'deleteRemoteDetail' : 'deleteLocalDetail'),
+      ].join('\n');
+      const confirm = this.t(a === 'branchForceDelete' ? 'backupAndDelete' : 'deleteBranchButton');
+      if ((await v.window.showWarningMessage(title, { modal: true, detail }, confirm)) !== confirm)
+        throw new Dismissed();
+    }
     const touched = new Set(plan.params.ids);
     const selectedPaths = new Set(
       s.files.filter((f) => touched.has(f.id)).map((f) => path.resolve(s.repo.root, f.raw.toString())),
@@ -962,6 +1011,10 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       await this.discoverAll();
       return;
     }
+    if (a === 'removeRepo') {
+      await this.removeRepo(await this.target(node));
+      return;
+    }
     if (a === 'add') {
       const [uri] =
         (await v.window.showOpenDialog({
@@ -1116,6 +1169,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       'open',
       'refresh',
       'add',
+      'removeRepo',
       'init',
       'clone',
       'operation',

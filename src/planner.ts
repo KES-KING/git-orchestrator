@@ -337,8 +337,15 @@ export async function prepare(
     }
     case 'branchCreate':
     case 'recoverBranch': {
-      const newRef = await ref(name),
-        oid = await commit(src);
+      const newRef = await ref(name);
+      if (action === 'branchCreate' && p.switchAfterCreate) {
+        if (s.repo.kind === 'bare') throw new Error('WORKTREE_REQUIRED');
+        if (s.branch === name || s.refs.some((r) => r.name === newRef)) throw new Error('BRANCH_EXISTS');
+        git(['switch', '--no-overwrite-ignore', '--no-track', '-c', name, ...(s.head ? ['--', s.head] : [])]);
+        plan.post = (n) => n.branch === name && n.head === s.head;
+        break;
+      }
+      const oid = await commit(src);
       git(['branch', '--', name, oid]);
       plan.post = (n) => n.refs.some((r) => r.name === newRef && r.oid === oid);
       break;
@@ -372,10 +379,11 @@ export async function prepare(
       break;
     case 'branchDelete':
     case 'branchForceDelete': {
-      const full = await ref(name),
-        oid = await commit(full);
+      const full = await ref(name);
+      const branch = s.refs.find((r) => r.name === full && !r.symbolic && r.type === 'commit');
+      if (!branch) throw new Error('INVALID_REF');
       if ((await worktrees(g, root)).some((w) => w.branch === full)) throw new Error('BRANCH_IN_USE');
-      if (action === 'branchForceDelete') steps.push({ type: 'refBackup', oid });
+      if (action === 'branchForceDelete') steps.push({ type: 'refBackup', oid: branch.oid });
       git(['branch', action === 'branchDelete' ? '-d' : '-D', '--', name]);
       plan.post = (n) => !n.refs.some((r) => r.name === full);
       break;

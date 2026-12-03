@@ -39,6 +39,7 @@ async function desktop(
       'security.workspace.trust.banner': 'never',
       'workbench.startupEditor': 'none',
       'window.dialogStyle': 'custom',
+      'files.simpleDialog.enable': true,
       'telemetry.telemetryLevel': 'off',
       'workbench.colorTheme': theme,
       'workbench.iconTheme': 'vs-seti',
@@ -296,10 +297,66 @@ async function toolbarWorkflow(page, frame, options, git) {
     await selected(to).waitFor();
     assert.equal((await git('branch', '--show-current')).stdout.trim(), to);
   };
+  const subject = (name) => frame.locator('.graph-list').getByRole('button', { name, exact: true });
+  const graphMenu = frame.getByRole('button', { name: 'Graph actions' });
   await switchBranch('main', 'demo/topic');
-  await frame.getByRole('button', { name: 'Sidebar commit dark', exact: true }).waitFor();
+  await subject('Branch-only change').waitFor();
+  assert.equal(await subject('Sidebar commit dark').count(), 0);
   await switchBranch('demo/topic', 'main');
-  await frame.getByRole('button', { name: 'Branch-only change', exact: true }).waitFor();
+  await subject('Sidebar commit dark').waitFor();
+  assert.equal(await subject('Branch-only change').count(), 0);
+  await graphMenu.click();
+  await frame.getByRole('menuitem', { name: 'Show all branches' }).click();
+  await subject('Branch-only change').waitFor();
+  await frame.getByRole('button', { name: 'All branches', exact: true }).click();
+  await subject('Sidebar commit dark').waitFor();
+  assert.equal(await subject('Branch-only change').count(), 0);
+  await selected('main').click();
+  await frame.getByRole('menuitem', { name: 'Create and switch to a new branch…' }).click();
+  const input = page.locator('.quick-input-widget .monaco-inputbox input:visible').first();
+  await input.fill('test');
+  await input.press('Enter');
+  await selected('test').waitFor();
+  assert.equal((await git('branch', '--show-current')).stdout.trim(), 'test');
+  await git('commit', '--allow-empty', '-m', 'Only on test');
+  const testTip = (await git('rev-parse', 'HEAD')).stdout.trim();
+  await subject('Only on test').waitFor();
+  if (process.env.GO_QA_DIR)
+    await page
+      .locator('.part.sidebar')
+      .screenshot({ path: path.join(process.env.GO_QA_DIR, 'test-history.png') });
+  await switchBranch('test', 'main');
+  await subject('Sidebar commit dark').waitFor();
+  assert.equal(await subject('Only on test').count(), 0);
+  const askDelete = async (name) => {
+    await selected('main').click();
+    await frame.getByRole('menuitemradio', { name, exact: true }).hover();
+    await frame.getByRole('menuitem', { name: 'Delete local branch ' + name, exact: true }).click();
+    const dialog = page
+      .locator('.monaco-dialog-box')
+      .filter({ hasText: 'Delete local branch “' + name + '”?' });
+    await dialog.waitFor();
+    return dialog;
+  };
+  let dialog = await askDelete('test');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  assert.equal((await git('rev-parse', 'refs/heads/test')).stdout.trim(), testTip);
+  dialog = await askDelete('test');
+  if (process.env.GO_QA_DIR)
+    await dialog.screenshot({ path: path.join(process.env.GO_QA_DIR, 'delete-confirm.png') });
+  await dialog.getByRole('button', { name: 'Back up and delete', exact: true }).click();
+  await until(async () => !(await git('branch', '--list', 'test')).stdout.trim());
+  assert.ok(
+    (await git('for-each-ref', '--format=%(objectname)', 'refs/git-orchestrator/recovery')).stdout.includes(
+      testTip,
+    ),
+  );
+  await git('branch', 'merged');
+  await idle(frame);
+  dialog = await askDelete('merged');
+  await dialog.getByRole('button', { name: 'Delete branch', exact: true }).click();
+  await until(async () => !(await git('branch', '--list', 'merged')).stdout.trim());
+  console.log('INSTALLED_BRANCH_HISTORY_CREATE_CANCEL_AND_DELETE_OK');
   const head = (await git('rev-parse', 'HEAD')).stdout.trim();
   const remote = path.join(options.sandbox, 'toolbar-remote.git');
   const server = (...args) => promisify(execFile)('git', args, { cwd: remote, env: options.env });
@@ -379,6 +436,19 @@ export async function desktopChecks(options) {
     console.log('DESKTOP_DIRECT_STAGE_UNSTAGE_OK');
     await changeListWorkflow(page, frame, options);
     await keyboardWorkflow(page, frame, options, 'dark');
+    const web = frame.getByRole('button', { name: 'web', exact: true });
+    await web.click();
+    await frame.getByRole('button', { name: 'Switch branch · main', exact: true }).waitFor();
+    await frame.getByRole('button', { name: 'Repository actions' }).click();
+    await frame.getByRole('menuitem', { name: 'Remove repository from list' }).click();
+    await web.waitFor({ state: 'detached' });
+    assert.ok((await fs.stat(path.join(options.workspace, 'web', '.git'))).isDirectory());
+    await frame.getByLabel('Commit message', { exact: true }).waitFor();
+    await until(
+      async () =>
+        (await frame.getByLabel('Commit message', { exact: true }).inputValue()) ===
+        'persist after closing VS Code',
+    );
   });
   if (process.env.GO_QA_DIR && process.env.GO_TEST_ATSPI !== '1') {
     await desktop(
@@ -429,6 +499,31 @@ export async function desktopChecks(options) {
         'persist after closing VS Code',
       );
       assert.ok((await frame.locator('body').getAttribute('class')).includes('vscode-light'));
+      const web = frame.getByRole('button', { name: 'web', exact: true });
+      assert.equal(await web.count(), 0);
+      const addFolder = async (dir) => {
+        await frame.getByRole('button', { name: 'Repository actions' }).click();
+        await frame.getByRole('menuitem', { name: 'Add repository' }).click();
+        const folder = page.locator('.quick-input-widget:visible input:visible').first();
+        await folder.fill(dir + path.sep);
+        await folder.press('Enter');
+        await frame.getByRole('button', { name: path.basename(dir), exact: true }).waitFor();
+      };
+      const external = path.join(options.sandbox, 'manual-only');
+      await promisify(execFile)('git', ['init', '-b', 'main', external], { env: options.env });
+      const sentinel = path.join(external, 'local-draft.txt');
+      await fs.writeFile(sentinel, 'unsaved work in the repository');
+      await addFolder(external);
+      await frame.getByRole('button', { name: 'local-draft.txt', exact: true }).waitFor();
+      await frame.getByRole('button', { name: 'Repository actions' }).click();
+      await frame.getByRole('menuitem', { name: 'Remove repository from list' }).click();
+      await frame.getByRole('button', { name: 'manual-only', exact: true }).waitFor({ state: 'detached' });
+      assert.equal(await fs.readFile(sentinel, 'utf8'), 'unsaved work in the repository');
+      assert.ok((await fs.stat(path.join(external, '.git'))).isDirectory());
+      await addFolder(path.join(options.workspace, 'web'));
+      await web.waitFor();
+      await frame.getByRole('button', { name: 'api', exact: true }).click();
+      console.log('INSTALLED_REMOVE_RESTART_READD_REPOSITORY_OK');
       if (process.env.GO_QA_DIR)
         await page.screenshot({ path: path.join(process.env.GO_QA_DIR, 'installed-light.png') });
       console.log('NORMAL_PROFILE_DRAFT_REOPEN_OK');

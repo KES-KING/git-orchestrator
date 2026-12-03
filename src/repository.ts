@@ -36,6 +36,7 @@ export interface Ref {
   tracking?: string;
   peeled?: string;
   symbolic?: string;
+  checkedOut?: boolean;
 }
 export interface Snapshot {
   id: string;
@@ -227,7 +228,7 @@ export async function snapshot(
         ]),
     g.bytes(root, [
       'for-each-ref',
-      '--format=%(refname)%00%(objectname)%00%(objecttype)%00%(upstream)%00%(*objectname)%00%(symref)',
+      '--format=%(refname)%00%(objectname)%00%(objecttype)%00%(upstream)%00%(*objectname)%00%(symref)%00%(if)%(worktreepath)%(then)1%(end)',
     ]),
     bare ? Buffer.alloc(0) : g.bytes(root, ['ls-files', '--stage', '-z']),
     operation(repo),
@@ -254,8 +255,17 @@ export async function snapshot(
     .split('\n')
     .filter(Boolean)
     .map((l) => {
-      const [name, oid, type, upstream, peeled, symbolic] = l.split('\0');
-      return { name, oid, type, upstream: upstream || '', peeled, symbolic, tracking: tracking.get(name) };
+      const [name, oid, type, upstream, peeled, symbolic, used] = l.split('\0');
+      return {
+        name,
+        oid,
+        type,
+        upstream: upstream || '',
+        peeled,
+        symbolic,
+        checkedOut: used === '1',
+        tracking: tracking.get(name),
+      };
     });
   const { headers, files } = parseStatus(status);
   let head = headers.get('branch.oid') ?? '',
@@ -276,7 +286,13 @@ export async function snapshot(
   const replacements = refs
     .filter((r) => r.name.startsWith('refs/replace/'))
     .map((r) => r.name + ' ' + r.oid);
-  const historyId = hash(repo.repositoryId, historyTips.join('\n'), replacements.join('\n'), shallowBoundary);
+  const historyId = hash(
+    repo.repositoryId,
+    head,
+    historyTips.join('\n'),
+    replacements.join('\n'),
+    shallowBoundary,
+  );
   const state: Snapshot = {
     id: hash(repo.id, status, refData, index, op, config.out, head, branch, shallowBoundary),
     historyId,

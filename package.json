@@ -3,7 +3,7 @@
   "displayName": "Git Orchestrator",
   "description": "%description%",
   "publisher": "local-preview",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "license": "GPL-3.0-only",
   "repository": {
     "type": "git",
@@ -61,6 +61,11 @@
         "title": "%add%",
         "category": "Git Orchestrator",
         "icon": "$(add)"
+      },
+      {
+        "command": "gitOrchestrator.removeRepo",
+        "title": "%removeRepo%",
+        "category": "Git Orchestrator"
       },
       {
         "command": "gitOrchestrator.init",

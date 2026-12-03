@@ -55,14 +55,10 @@ export async function runInstalledUI(options, sandbox, runTests) {
     await frame.getByRole('button', { name: 'api', exact: true }).click();
     const calendar = frame.getByRole('grid', { name: 'Daily commit activity' });
     await calendar.waitFor();
-    const { stdout: dates } = await promisify(execFile)(
-      'git',
-      ['log', '--format=%as', '--branches', '--remotes', '--tags', 'HEAD', '--'],
-      {
-        cwd: path.join(sandbox, 'workspace', 'api'),
-        env: options.extensionTestsEnv,
-      },
-    );
+    const { stdout: dates } = await promisify(execFile)('git', ['log', '--format=%as', 'HEAD', '--'], {
+      cwd: path.join(sandbox, 'workspace', 'api'),
+      env: options.extensionTestsEnv,
+    });
     const committedDays = dates.trim().split(/\s+/).sort();
     await frame
       .locator('.activity-calendar strong')

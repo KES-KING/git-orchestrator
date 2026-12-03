@@ -1,4 +1,4 @@
-import { Git, fields, resolveCommit, token, oidPattern } from './git';
+import { Git, fields, hash, resolveCommit, token, oidPattern } from './git';
 import { type Snapshot } from './repository';
 export interface Commit {
   oid: string;
@@ -27,6 +27,8 @@ export interface CommitActivity {
   days: [number, number][];
   total: number;
 }
+export type HistoryScope = 'branch' | 'all';
+type HistoryRange = Pick<Snapshot, 'historyId' | 'historyTips'>;
 export class History {
   private pages = new Map<string, Commit[]>();
   private dayIndex?: { key: string; ids: string[] };
@@ -37,8 +39,17 @@ export class History {
     this.activityCache.clear();
     this.dayIndex = undefined;
   }
-  private async commitsOnDay(s: Snapshot, date: string, signal?: AbortSignal) {
-    const key = s.historyId + date;
+  async range(s: Snapshot, scope: HistoryScope, ref?: string): Promise<HistoryRange> {
+    if (scope === 'all' && !ref) return s;
+    let tip = s.head;
+    if (ref && ref !== 'HEAD') {
+      const exact = s.refs.find((r) => r.name === ref && r.type === 'commit');
+      tip = exact?.oid ?? (await resolveCommit(this.g, s.repo.root, ref));
+    }
+    return { historyId: hash(s.historyId, tip ?? ''), historyTips: tip ? [tip] : [] };
+  }
+  private async commitsOnDay(s: Snapshot, range: HistoryRange, date: string, signal?: AbortSignal) {
+    const key = range.historyId + date;
     if (this.dayIndex?.key === key) return this.dayIndex.ids;
     const ids: string[] = [];
     let carry = '';
@@ -47,7 +58,7 @@ export class History {
       const oid = line.slice(11);
       if (line.slice(0, 10) === date && oidPattern.test(oid)) ids.push(oid);
     };
-    if (s.historyTips.length) {
+    if (range.historyTips.length) {
       await this.g.bytes(
         s.repo.root,
         [
@@ -63,7 +74,7 @@ export class History {
           '--',
         ],
         {
-          input: s.historyTips.join('\n') + '\n',
+          input: range.historyTips.join('\n') + '\n',
           signal,
           priority: 0,
           onStdout(chunk) {
@@ -78,9 +89,9 @@ export class History {
     this.dayIndex = { key, ids };
     return ids;
   }
-  async activity(s: Snapshot, signal?: AbortSignal): Promise<CommitActivity> {
+  async activity(s: Snapshot, signal?: AbortSignal, range: HistoryRange = s): Promise<CommitActivity> {
     signal?.throwIfAborted();
-    const cached = this.activityCache.get(s.historyId);
+    const cached = this.activityCache.get(range.historyId);
     if (cached) return cached;
     const counts = new Map<string, number>();
     let total = 0,
@@ -90,7 +101,7 @@ export class History {
       counts.set(date, (counts.get(date) ?? 0) + 1);
       total++;
     };
-    if (s.historyTips.length) {
+    if (range.historyTips.length) {
       // Git walks the union of these exact tips once, including merges and detached HEAD.
       await this.g.bytes(
         s.repo.root,
@@ -106,7 +117,7 @@ export class History {
           '--',
         ],
         {
-          input: s.historyTips.join('\n') + '\n',
+          input: range.historyTips.join('\n') + '\n',
           signal,
           priority: 0,
           onStdout(chunk) {
@@ -123,14 +134,14 @@ export class History {
       .map(([date, n]) => [Date.parse(date + 'T00:00:00Z') / 86400000, n]);
     if (days.some(([day]) => !Number.isInteger(day))) throw new Error('HISTORY_FORMAT');
     const result = { days, total };
-    this.activityCache.set(s.historyId, result);
+    this.activityCache.set(range.historyId, result);
     if (this.activityCache.size > 16) this.activityCache.delete(this.activityCache.keys().next().value!);
     return result;
   }
-  async page(s: Snapshot, q: Query = {}, signal?: AbortSignal) {
+  async page(s: Snapshot, q: Query = {}, signal?: AbortSignal, range: HistoryRange = s) {
     const offset = q.offset ?? 0;
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > 10000000) throw new Error('INVALID_PAGE');
-    const key = JSON.stringify([s.id, q]);
+    const key = JSON.stringify([s.id, range.historyId, q]);
     if (this.pages.has(key)) return this.pages.get(key)!;
     if (!s.head && !s.refs.length) return [];
     const args = [
@@ -153,7 +164,7 @@ export class History {
     if (q.path) args.push('--follow');
     let input: string | undefined;
     if (q.day) {
-      const ids = (await this.commitsOnDay(s, q.day, signal)).slice(offset, offset + 200);
+      const ids = (await this.commitsOnDay(s, range, q.day, signal)).slice(offset, offset + 200);
       if (!ids.length) return [];
       args.splice(args.indexOf('--topo-order'), 1, '--no-walk=unsorted', '--stdin');
       args.splice(args.indexOf('--skip=' + offset), 1);
@@ -164,7 +175,11 @@ export class History {
       if (!upstream || !s.head) return [];
       args.push(q.direction === 'outgoing' ? upstream + '..' + s.head : s.head + '..' + upstream);
     } else if (q.ref) args.push(await resolveCommit(this.g, s.repo.root, q.ref));
-    else args.push('--branches', '--remotes', '--tags', ...(s.head ? [s.head] : []));
+    else {
+      if (!range.historyTips.length) return [];
+      args.push('--stdin');
+      input = range.historyTips.join('\n') + '\n';
+    }
     args.push('--');
     if (q.path) args.push(q.path);
     const parts = fields(await this.g.bytes(s.repo.root, args, { signal, input })).map((b) => b.toString()),

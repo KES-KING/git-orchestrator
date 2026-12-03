@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Git, GitError, hash, type RunOptions } from './git';
+import { Git, GitError, hash, resolveCommit, type RunOptions } from './git';
 import { snapshot, identify, fileProof } from './repository';
 import { type Plan } from './planner';
 import { guardIgnored } from './ignored';
@@ -187,6 +187,12 @@ export class Engine {
       for (const step of plan.steps) {
         if (signal.aborted) throw new Error('CANCELLED');
         if (step.type === 'git') {
+          if (plan.action === 'branchDelete' || plan.action === 'branchForceDelete') {
+            const ref = 'refs/heads/' + plan.params.name;
+            const approved = plan.s.refs.find((r) => r.name === ref);
+            if (!approved || (await resolveCommit(this.g, root, ref)) !== approved.oid)
+              throw new Error('STALE_PLAN');
+          }
           if (['reset', 'restore', 'clean', 'apply'].includes(commandName(step.args))) await confirmProofs();
           if (plan.action === 'pull' && commandName(step.args) !== 'fetch') {
             const state = await snapshot(this.g, repo),

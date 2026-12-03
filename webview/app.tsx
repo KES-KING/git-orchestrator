@@ -221,6 +221,13 @@ function App() {
       if (a.type === 'state') {
         const prev = current.current;
         if (prev && prev.session === a.session && prev.revision >= a.revision) return;
+        setGraphFocus((focus) =>
+          focus &&
+          a.repo === focus.repo &&
+          a.repos.find((repo: Model['repos'][number]) => repo.id === focus.repo)?.branch !== focus.branch
+            ? undefined
+            : focus,
+        );
         if (a.repo !== prev?.repo || a.session !== prev?.session) {
           setError('');
           setJobs(false);
@@ -270,7 +277,7 @@ function App() {
   };
   const preview = (repo: string, query: Query) => {
     if (repo !== m.repo) send('select', { repo });
-    setGraphFocus({ repo, query });
+    setGraphFocus({ repo, branch: m.repos.find((item) => item.id === repo)?.branch, query });
   };
   const task = m.tasks?.active;
   const repos = m.repos
@@ -298,6 +305,7 @@ function App() {
     );
   const repoActions = [
     'add',
+    ...(r ? ['removeRepo'] : []),
     'init',
     'saveTask',
     ...(m.tasks?.count ? ['chooseTask'] : []),
@@ -492,10 +500,10 @@ function App() {
           {!repos.length && <p className="empty">{t(m.repos.length ? 'nothing' : 'noRepos')}</p>}
         </Section>
         <Graph
-          key={'g' + m.session + m.repo}
+          key={JSON.stringify([m.session, m.repo, r?.branch, r?.kind])}
           {...{ m, t, act }}
           repoName={r?.name}
-          focus={graphFocus?.repo === m.repo ? graphFocus : undefined}
+          focus={graphFocus?.repo === m.repo && graphFocus.branch === r?.branch ? graphFocus : undefined}
         />
         <Changes
           key={'c' + m.session + m.repo}

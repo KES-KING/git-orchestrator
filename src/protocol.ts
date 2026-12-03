@@ -31,6 +31,7 @@ export const extra = [
   'export',
   'clear',
   'add',
+  'removeRepo',
   'init',
   'clone',
   'batchFetch',
@@ -63,6 +64,7 @@ export interface Request {
   repo?: string;
   snapshot?: string;
   historyId?: string;
+  scope?: 'branch' | 'all';
   generation?: number;
   action?: string;
   selection?: string[];
@@ -105,8 +107,8 @@ const keys: Record<Request['type'], string[]> = {
   pullRequest: ['repo', 'snapshot', 'generation', 'refresh'],
   comparePair: ['repo', 'snapshot', 'generation', 'ref', 'parent'],
   generateMessage: ['repo', 'snapshot', 'generation'],
-  history: ['repo', 'snapshot', 'generation', 'query', 'offset'],
-  activity: ['repo', 'snapshot', 'generation', 'historyId'],
+  history: ['repo', 'snapshot', 'generation', 'query', 'offset', 'scope', 'ref'],
+  activity: ['repo', 'snapshot', 'generation', 'historyId', 'scope', 'ref'],
   commitDetail: ['repo', 'snapshot', 'generation', 'ref', 'parent'],
   combined: ['repo', 'snapshot', 'generation', 'ref'],
   merged: ['repo', 'snapshot', 'generation', 'ref', 'offset'],
@@ -130,6 +132,7 @@ export function parseRequest(x: unknown): Request {
   if (JSON.stringify(m).length > 300000) throw new Error('MESSAGE_LIMIT');
   if (m.type === 'activity' && (typeof m.historyId !== 'string' || !/^[a-f0-9]{64}$/.test(m.historyId)))
     throw new Error('INVALID_REQUEST');
+  if (m.scope !== undefined && m.scope !== 'branch' && m.scope !== 'all') throw new Error('INVALID_QUERY');
   for (const k of ['repo', 'snapshot'])
     if (m[k] !== undefined && (typeof m[k] !== 'string' || !/^([a-f0-9]{64})?$/.test(m[k] as string)))
       throw new Error('INVALID_REQUEST');
@@ -182,7 +185,7 @@ export function parseRequest(x: unknown): Request {
     throw new Error('INVALID_REQUEST');
   if (
     m.quick !== undefined &&
-    (m.quick !== true || !['push', 'pull', 'fetch', 'lease'].includes(String(m.action)))
+    (m.quick !== true || !['push', 'pull', 'fetch', 'lease', 'branchCreate'].includes(String(m.action)))
   )
     throw new Error('INVALID_REQUEST');
   if (m.signIn !== undefined && typeof m.signIn !== 'boolean') throw new Error('INVALID_REQUEST');
@@ -194,6 +197,12 @@ export function parseRequest(x: unknown): Request {
   )
     throw new Error('INVALID_REF');
   const objectId = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+  if (
+    ['branchDelete', 'branchForceDelete'].includes(String(m.action)) &&
+    m.ref !== undefined &&
+    (typeof m.ref !== 'string' || !/^refs\/heads\/.+/.test(m.ref))
+  )
+    throw new Error('INVALID_REF');
   if (
     (['commitDetail', 'combined', 'merged', 'comparePair'].includes(String(m.type)) ||
       ['historyDiff', 'copyOid', 'pairDiff'].includes(String(m.action))) &&

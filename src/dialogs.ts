@@ -101,6 +101,28 @@ export async function parameters(
     p.target = await input(t('target'), p.source || '');
     if (!tag && !del) p.upstream = await yes(t, t('setUpstream'));
   };
+  if (quick && a === 'branchCreate') {
+    const result = await vscode.window.showInputBox({
+      title: t('createAndSwitch'),
+      prompt: t('newBranchFrom').replace('{branch}', () => s.branch ?? s.head?.slice(0, 9) ?? 'HEAD'),
+      ignoreFocusOut: true,
+      validateInput: async (value) => {
+        if (value === s.branch || branches.includes(value)) return t('branchExists');
+        if (
+          !value ||
+          value.length > 2048 ||
+          value.startsWith('refs/') ||
+          value.includes('@{') ||
+          /[\u0000-\u001f]/.test(value)
+        )
+          return t('invalidBranchName');
+        const check = await g.run(root, ['check-ref-format', '--branch', value]);
+        return check.kind === 'exit' && check.code === 0 ? undefined : t('invalidBranchName');
+      },
+    });
+    if (result === undefined) throw new Dismissed();
+    return { name: result, switchAfterCreate: true };
+  }
   if (quick) {
     const target = await toolbarTarget(g, s, a);
     if (target) {
@@ -253,7 +275,24 @@ export async function parameters(
       break;
     case 'branchDelete':
     case 'branchForceDelete':
-      p.name = await branch();
+      if (initialRef) {
+        if (!s.refs.some((r) => r.name === initialRef && r.name.startsWith('refs/heads/') && !r.symbolic))
+          throw new Error('INVALID_REF');
+        p.name = initialRef.slice('refs/heads/'.length);
+      } else {
+        const available = s.refs.filter(
+          (r) =>
+            r.name.startsWith('refs/heads/') &&
+            !r.symbolic &&
+            !r.checkedOut &&
+            r.name !== 'refs/heads/' + s.branch,
+        );
+        if (!available.length) throw new Error('NO_DELETABLE_BRANCH');
+        p.name = await choose(
+          t('branch'),
+          available.map((r) => r.name.slice('refs/heads/'.length)),
+        );
+      }
       break;
     case 'merge':
       p.source = await source();

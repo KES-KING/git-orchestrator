@@ -2,6 +2,7 @@
   "open": "Open Git Orchestrator",
   "refresh": "Refresh Repositories",
   "add": "Add Repository",
+  "removeRepo": "Remove Repository from List",
   "init": "Initialize Repository",
   "clone": "Clone Repository",
   "operation": "Run Repository Action",

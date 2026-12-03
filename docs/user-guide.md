@@ -4,6 +4,8 @@
 
 Activity Bar’da Git Orchestrator’u seçin. Geniş kenar çubuğunda soldan sağa **Depolar**, **Commit grafiği** ve **Değişiklikler** görünür. Dar kenar çubuğunda bu bölümler alt alta yerleşir. Bölüm adını seçerek daraltıp genişletebilirsiniz. Depo listesindeki satır aktif branch’i ve değişen dosya sayısını gösterir. Uzak bağlantıda host adı listenin altında görünür. Depo seçtikten sonra **Depolar → …** menüsünden o worktree için terminal açabilir, depoyu sabitleyebilir veya gruplayabilirsiniz.
 
+Seçili depoyu **Depolar → … → Depoyu listeden kaldır** ile kaldırabilirsiniz. Bu çalışma alanı, otomatik bulunan depolar için de seçiminizi hatırlar. **Depo ekle** ile aynı klasörü tekrar seçtiğinizde taslak, grup ve sabitleme tercihleriniz kullanılabilir.
+
 Seçtiğiniz depo satırının altında ayrıntılar açılır. Aynı satıra yeniden tıklayarak kapatabilirsiniz. GitHub için önce `origin`, yoksa ilk remote kullanılır. Sahip adı ve hesap türü GitHub'dan gelir. Çizginin sol ucu oluşturulma, sağ ucu son gönderim tarihidir. Bunlar aynı ana denk gelirse tek nokta görünür. Özel depo için **GitHub ile giriş yap** seçeneği sunulabilir. Yerel depoda ve çevrimdışıyken etiketler **İlk görülen commit** ve **Son commit** olur. Sığ bir klonda ilk görülen commit klonun geçmiş sınırında olabilir. Boş depoda bilinmeyen tarih çizgiyle gösterilir.
 
 ![Dar kenar çubuğunda depo ayrıntıları, dal seçimi, dosya simgeleri ve düzenlenebilir commit taslağı](images/sidebar-narrow.png)
@@ -20,15 +22,17 @@ Dosya satırları, Dosya Gezgini'nde kullandığınız **Preferences: File Icon 
 
 ## Commit mesajı ve geçmiş
 
-**Günlük commit etkinliği** commit grafiğinin üstündedir. Üst satırda seçili deponun toplam commit sayısını ve ilk–son tarihlerini okuyabilirsiniz. En fazla yedi gün tek sıra, daha uzun geçmiş haftalık sütunlar halinde görünür. Bir karenin üzerine geldiğinizde, dokunduğunuzda veya klavyeyle seçtiğinizde o tarihin tam sayısı gösterilir. Uzun geçmişte yatay kaydırabilirsiniz. Haftalık düzende sağ/sol ok bir hafta, yukarı/aşağı ok bir gün ilerletir. Home ve End ilk ve son güne gider.
+**Günlük commit etkinliği** commit grafiğinin üstündedir. Üst satırda seçili dalın toplam commit sayısını ve ilk–son tarihlerini okuyabilirsiniz. En fazla yedi gün tek sıra, daha uzun geçmiş haftalık sütunlar halinde görünür. Bir karenin üzerine geldiğinizde, dokunduğunuzda veya klavyeyle seçtiğinizde o tarihin tam sayısı gösterilir. Uzun geçmişte yatay kaydırabilirsiniz. Haftalık düzende sağ/sol ok bir hafta, yukarı/aşağı ok bir gün ilerletir. Home ve End ilk ve son güne gider.
 
-Takvimde yerel dallardan, uzak takip dallarından, etiketlerden ve etkin HEAD’den erişilebilen her commit bir kez sayılır. Bir merge commit’i de bir commit olarak sayılır. Gün, Git’teki yazar tarihinin kendi saat dilimine göre belirlenir. Sığ bir klonda görülebilen tarih aralığı işaretlenir ve klon derinleştirilince takvim güncellenir. Commit listesinde yaptığınız arama sırasında takvim depo genelini göstermeye devam eder. [Git tarih biçimleri](https://git-scm.com/docs/pretty-formats)
+Takvim seçili dalın ucundan erişilebilen her commit’i bir kez sayar. **Grafik işlemleri → Tüm dalları göster** seçildiğinde yerel dallar, uzak takip dalları, etiketler ve HEAD birlikte sayılır. Bir merge commit’i de bir commit olarak sayılır. Gün, Git’teki yazar tarihinin kendi saat dilimine göre belirlenir. Sığ bir klonda görülebilen tarih aralığı işaretlenir ve klon derinleştirilince takvim güncellenir. Commit listesinde yaptığınız arama sırasında takvim seçili geçmişin tamamını göstermeye devam eder. [Git tarih biçimleri](https://git-scm.com/docs/pretty-formats)
 
 Commit mesajını **Değişiklikler** bölümündeki kutuya yazın. **Commit** veya **Ctrl+Enter** (macOS’ta **⌘+Enter**) hazırlanan içeriği doğrudan commit eder. Çalışma kopyasında veya hazırlama alanında dosya kaldığı sürece ana işlem **Commit** olur. Çalışma kopyası temizlendiğinde ve gönderilecek commit varsa **Gönder (N)** düğmesine tıklayın. Hedefi düğmenin üzerine gelerek görebilirsiniz. Yeni bir dalda sayı, hedef depoda bilinen dalların henüz içermediği commit’lerden hesaplanır. İlk gönderim uzak dalı izlemeye başlar. **Değişiklikler → … → İşlemler** sonuçları gösterir.
 
 En az bir dosya hazırladığınızda kutudaki ışıltı simgesi etkinleşir. **Commit mesajı üret** yalnızca Git index'ine eklenen farkı okur. Aynı dosyadaki hazırlanmamış satırlar model girdisinin dışında kalır. VS Code'da kullanılabilir Copilot modeli varsa önceliklidir. Diğer durumlarda erişilebilir bir model veya dosya adlarıyla işlem türlerini özetleyen yerel öneri kullanılır. Mesajı göndermeden önce düzenleyebilirsiniz. Öneri hazırlanırken yazmaya başlarsanız yazdığınız metin korunur.
 
-Grafik başlığındaki dal adına tıklayıp yerel veya uzak takip dalını seçin. Listeyi ok tuşlarıyla gezebilir, Enter ile seçebilir, Escape ile kapatabilirsiniz. Uzak dalı izleyen bir yerel dal varsa o açılır. Gerekirse Git yeni bir takip dalı oluşturur. Hedefteki dosyalar yerel değişikliklerinizle çakışırsa geçiş durur. Başarılı geçişte HEAD ve değişiklikler yeni çalışma durumuna geçer. Diğer dalların geçmişi ve merge bağlantıları aynı grafikte kalır.
+Grafik başlığındaki dal adına tıklayıp yerel veya uzak takip dalını seçin. Listeyi ok tuşlarıyla gezebilir, Enter ile seçebilir, Escape ile kapatabilirsiniz. Uzak dalı izleyen bir yerel dal varsa o açılır. Gerekirse Git yeni bir takip dalı oluşturur. Hedefteki dosyalar yerel değişikliklerinizle çakışırsa geçiş durur. Başarılı geçişte HEAD ve değişiklikler yeni çalışma durumuna geçer. Liste ve takvim seçilen dala geçer. Ortak atalar ve bu dala birleştirilmiş commit’ler görünür. **Tüm dalları göster** ile diğer dalların bağımsız commit’lerini de görebilirsiniz.
+
+**Yeni dal oluştur ve geç…** ile bir ad girin. Dal, açık commit’ten başlar ve düzenlemelerinizi taşır. Dalı silmek için başka bir dala geçip listede hedef dalın çöp kutusunu seçin. Onay penceresi yerel dalın adını gösterir. **İptal** işlemi sonlandırır. **Yedekle ve sil** henüz birleşmemiş dalı silmeden önce son commit’i bir kurtarma referansına kaydeder. Başka bir çalışma kopyasında açık olan dallar listede kilit simgesi taşır.
 
 **Commit grafiği** topolojik sırayla 200’er commit yükler. Renkli hatlar ve çift halkalı merge düğümleri dalların ayrıldığı ve birleştiği yerleri gösterir. Etiketler doğrudan işaret ettikleri commit üzerindedir. Bir satıra tıklayın veya klavyeyle odaklanıp Enter’a basın. Tam SHA, mesaj, yazar, kaydeden, saat dilimleri ve ebeveynler grafiğin altında açılır. Tam SHA’yı yanındaki simgeyle panoya kopyalayabilirsiniz.
 
@@ -44,7 +48,7 @@ Cherry-pick/revert sırasını OID’lerle girin. Merge commit için ana ebeveyn
 
 ## Gün, gönderim ve karşılaştırma
 
-Takvim karesine tıklayın veya oklarla odaklanıp **Enter** ya da **Boşluk** tuşuna basın. Filtre ilk sayfanın öncesine de uygulanır. Yazarın kaydedilmiş yerel günü esas alınır. Boş günde liste boş görünür. Günün yanındaki **×** ile tüm dallara dönün.
+Takvim karesine tıklayın veya oklarla odaklanıp **Enter** ya da **Boşluk** tuşuna basın. Filtre ilk sayfanın öncesine de uygulanır. Yazarın kaydedilmiş yerel günü esas alınır. Boş günde liste boş görünür. Günün yanındaki **×** ile gün filtresini kaldırın.
 
 Depo satırındaki **↑3** yerel dalda bulunup takip edilen dalda bulunmayan üç commit’i listeler. **↓2** ters yöndeki iki commit’i gösterir. Ekrandaki zaman son fetch’e aittir. Uzak depoyu yeniden okumak için **Fetch** kullanın. Özel bir push hedefi ya da birden fazla gönderim hedefi yapılandırdıysanız bu sayaçlar takip edilen dalı gösterir. Tek bir gönderim hedefi belirlenemediğinde **Push** komutu hedefi seçmenizi ister.
 

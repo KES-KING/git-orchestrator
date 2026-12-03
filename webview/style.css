@@ -822,13 +822,24 @@ dialog li {
   flex: 0 1 auto;
   max-height: min(185px, 45%);
   min-height: 0;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   border-bottom: 1px solid var(--line);
   background: var(--vscode-sideBar-background, var(--bg));
 }
 .branch-list input {
   width: 100%;
   margin: 2px 0;
+}
+.branch-list [role='menu'] {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.branch-items {
+  overflow-y: auto;
+  min-height: 0;
 }
 .branch-option {
   width: 100%;
@@ -840,6 +851,26 @@ dialog li {
 }
 .branch-option[aria-checked='true'] {
   color: var(--vscode-textLink-foreground, var(--focus));
+}
+.branch-choice {
+  display: flex;
+  align-items: center;
+}
+.branch-choice .branch-option {
+  min-width: 0;
+  flex: 1;
+}
+.branch-create {
+  flex-shrink: 0;
+  border-top: 1px solid var(--line);
+}
+.delete-branch {
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .branch-choice:not(:hover):not(:focus-within) .delete-branch {
+    opacity: 0;
+  }
 }
 .repo-details {
   padding: 6px 7px 10px 9px;

@@ -71,6 +71,7 @@ export interface Params {
   source?: string;
   target?: string;
   name?: string;
+  switchAfterCreate?: boolean;
   remote?: string;
   url?: string;
   mode?: string;

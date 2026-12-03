@@ -5,6 +5,31 @@ interface SettingsStore {
   get<T>(key: string): T | undefined;
   update(key: string, value: unknown): PromiseLike<void>;
 }
+type RepositoryList = { manual: string[]; hidden: string[] };
+export function repositoryList(store: SettingsStore): RepositoryList {
+  return (
+    store.get<RepositoryList>('repositoryList.v1') ?? {
+      manual: store.get<string[]>('roots.v1') ?? [],
+      hidden: [],
+    }
+  );
+}
+export function updateRepositoryList(
+  list: RepositoryList,
+  repo: { root: string; id: string },
+  include: boolean,
+): RepositoryList {
+  const manual = new Set(list.manual),
+    hidden = new Set(list.hidden);
+  if (include) {
+    manual.add(repo.root);
+    hidden.delete(repo.id);
+  } else {
+    manual.delete(repo.root);
+    hidden.add(repo.id);
+  }
+  return { manual: [...manual], hidden: [...hidden] };
+}
 export async function preferences(store: SettingsStore, storageDir?: string) {
   const current = store.get<Record<string, Preference>>('prefs.v1');
   if (current) return current;

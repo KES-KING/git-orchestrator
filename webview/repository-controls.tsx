@@ -176,6 +176,7 @@ export function BranchList({
   current,
   act,
   close,
+  showBranchHistory,
   trigger,
 }: {
   m: Model;
@@ -183,6 +184,7 @@ export function BranchList({
   current?: string | null;
   act: Act;
   close: () => void;
+  showBranchHistory: () => void;
   trigger: HTMLButtonElement | null;
 }) {
   const { data, error } = useDetails(m, 'branches');
@@ -224,8 +226,15 @@ export function BranchList({
           (e.target instanceof HTMLInputElement && ['Home', 'End'].includes(e.key))
         )
           return;
-        const rows = Array.from(list.current?.querySelectorAll('button') ?? []);
-        const i = rows.indexOf(document.activeElement as HTMLButtonElement);
+        const rows = Array.from(
+          list.current?.querySelectorAll<HTMLButtonElement>('button:not(.delete-branch):not(:disabled)') ??
+            [],
+        );
+        const focused = document.activeElement;
+        const i = rows.indexOf(
+          (focused?.closest('.branch-choice')?.querySelector('.branch-option') ??
+            focused) as HTMLButtonElement,
+        );
         e.preventDefault();
         rows[
           e.key === 'Home'
@@ -247,26 +256,58 @@ export function BranchList({
       )}
       {!visible.length && <small role="status">{error || t(!data ? 'loading' : 'nothing')}</small>}
       <div role="menu" aria-label={t('branchSwitch')}>
-        {visible.map((b) => {
-          const active = !b.remote && b.name === current;
-          return (
-            <button
-              role="menuitemradio"
-              className="branch-option"
-              aria-checked={active}
-              key={b.ref}
-              title={b.ref}
-              onClick={() => {
-                finish();
-                if (!active) act('branchSwitch', { ref: b.ref });
-              }}
-            >
-              <Icon name={b.remote ? 'cloud' : 'git-branch'} />
-              <span>{b.name}</span>
-              {active && <Icon name="check" />}
-            </button>
-          );
-        })}
+        <div className="branch-items" role="none">
+          {visible.map((b) => {
+            const active = !b.remote && b.name === current;
+            const elsewhere = b.checkedOut && !active;
+            return (
+              <div className="branch-choice" key={b.ref} role="none">
+                <button
+                  role="menuitemradio"
+                  className="branch-option"
+                  aria-checked={active}
+                  disabled={elsewhere}
+                  title={elsewhere ? b.ref + ' · ' + t('branchInWorktree') : b.ref}
+                  onClick={() => {
+                    finish();
+                    showBranchHistory();
+                    if (!active) act('branchSwitch', { ref: b.ref });
+                  }}
+                >
+                  <Icon name={b.remote ? 'cloud' : 'git-branch'} />
+                  <span>{b.name}</span>
+                  {active && <Icon name="check" />}
+                  {elsewhere && <Icon name="lock" />}
+                </button>
+                {!active && !b.remote && !elsewhere && (
+                  <button
+                    className="icon-button delete-branch"
+                    role="menuitem"
+                    aria-label={t('deleteBranchRow').replace('{branch}', () => b.name)}
+                    title={t('deleteBranchRow').replace('{branch}', () => b.name)}
+                    onClick={() => {
+                      finish();
+                      act('branchDelete', { ref: b.ref });
+                    }}
+                  >
+                    <Icon name="trash" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <button
+          className="branch-option branch-create"
+          role="menuitem"
+          onClick={() => {
+            finish();
+            act('branchCreate', { quick: true });
+          }}
+        >
+          <Icon name="add" />
+          <span>{t('createAndSwitch')}</span>
+        </button>
       </div>
     </div>
   );

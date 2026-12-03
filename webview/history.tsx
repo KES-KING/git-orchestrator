@@ -122,7 +122,10 @@ function HistoryFilters({
   apply: (q: Query) => void;
   close: () => void;
 }) {
-  const [values, set] = useState(query);
+  const [values, set] = useState(() => {
+    const { day, direction, ...filters } = query;
+    return filters;
+  });
   return (
     <Dialog title={t('filterGraph')} close={close} closeLabel={t('close')}>
       <form
@@ -341,7 +344,7 @@ function Inspector({
     </aside>
   );
 }
-export type GraphFocus = { repo: string; query: Query };
+export type GraphFocus = { repo: string; branch?: string | null; query: Query };
 export function Graph({
   m,
   t,
@@ -357,6 +360,7 @@ export function Graph({
 }) {
   const repo = m.repos.find((r) => r.id === m.repo);
   const [branchesOpen, setBranchesOpen] = useState(false);
+  const [scope, setScope] = useState<'branch' | 'all'>(repo?.kind === 'bare' ? 'all' : 'branch');
   const branchTrigger = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState<Query>({}),
     [filters, setFilters] = useState(false);
@@ -374,9 +378,9 @@ export function Graph({
   const onDay = useCallback(
     (day: string, count: number) => {
       setSelectedDay({ day, count, history: m.historyId });
-      applyQuery({ day });
+      applyQuery({ day, ...(query.ref && { ref: query.ref }) });
     },
-    [applyQuery, m.historyId],
+    [applyQuery, m.historyId, query.ref],
   );
   useEffect(() => {
     if (focus && focus.repo === m.repo) applyQuery(focus.query);
@@ -388,7 +392,13 @@ export function Graph({
     () => new Intl.RelativeTimeFormat(m.language, { numeric: 'auto' }),
     [m.language],
   );
-  const page = usePages<Commit>(m, 'history', m.repo && m.snapshot ? { query } : null);
+  const { ref: reference, ...filtersQuery } = query;
+  const range = { scope, ...(reference && { ref: reference }) };
+  const page = usePages<Commit>(
+    m,
+    'history',
+    m.repo && m.snapshot ? { query: filtersQuery, ...range } : null,
+  );
   const filtered = Object.keys(query).length > 0;
   const graph = useMemo(() => graphLayout(page.rows, page.more, filtered), [page.rows, page.more, filtered]);
   const laneCount = useMemo(() => graph.reduce((max, row) => Math.max(max, row.count), 1), [graph]);
@@ -426,7 +436,7 @@ export function Graph({
   useEffect(() => {
     if (viewport.current) viewport.current.scrollTop = 0;
     setScroll(0);
-  }, [query, m.repo]);
+  }, [query, m.repo, scope]);
   const focusRow = (i: number) => {
     if (i < 0 || i >= page.rows.length || !viewport.current) return;
     const el = viewport.current;
@@ -441,6 +451,23 @@ export function Graph({
     label: t(k),
     run: () => act(k),
   }));
+  const changeScope = (value: 'branch' | 'all') => {
+    setScope(value);
+    setBase(undefined);
+    setSelectedDay(undefined);
+    applyQuery({});
+  };
+  if (repo && repo.kind !== 'bare')
+    items.unshift({
+      label: t(scope === 'branch' ? 'showAllBranches' : 'showCurrentBranch'),
+      run: () => changeScope(scope === 'branch' ? 'all' : 'branch'),
+    });
+  const all = scope === 'all' && !reference;
+  const scopeTitle = all
+    ? t('activityScope')
+    : t('branchActivityScope').replace('{branch}', () =>
+        reference ? refName(reference) : (repo?.branch ?? repo?.head?.slice(0, 9) ?? 'HEAD'),
+      );
   const dayCount =
     selectedDay?.day === query.day && selectedDay?.history === m.historyId
       ? selectedDay.count
@@ -510,16 +537,27 @@ export function Graph({
           t={t}
           act={act}
           current={repo?.branch}
+          showBranchHistory={() => changeScope('branch')}
           close={() => setBranchesOpen(false)}
           trigger={branchTrigger.current}
         />
+      )}
+      {all && repo?.kind !== 'bare' && (
+        <button
+          className="filter-summary"
+          title={t('showCurrentBranch')}
+          onClick={() => changeScope('branch')}
+        >
+          <Icon name="close" />
+          {t('allBranches')}
+        </button>
       )}
       {filtered && (
         <button
           className="filter-summary"
           aria-label={t('resetFilters') + ' · ' + scopeLabel}
           title={t('resetFilters')}
-          onClick={() => applyQuery({})}
+          onClick={() => applyQuery(query.day && reference ? { ref: reference } : {})}
         >
           <Icon name="close" />
           {scopeLabel}
@@ -543,7 +581,16 @@ export function Graph({
         onScroll={(e) => setScroll(e.currentTarget.scrollTop)}
       >
         <div ref={activityBox}>
-          <Activity m={m} t={t} shallow={repo?.shallow ?? false} onDay={onDay} appliedDay={query.day} />
+          <Activity
+            m={m}
+            t={t}
+            shallow={repo?.shallow ?? false}
+            scope={scope}
+            reference={reference}
+            label={scopeTitle}
+            onDay={onDay}
+            appliedDay={query.day}
+          />
         </div>
         {!page.rows.length && (
           <p className="empty" role="status">

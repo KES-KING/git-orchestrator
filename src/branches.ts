@@ -1,5 +1,6 @@
 import type { Snapshot } from './repository';
 import type { Params } from './actions';
+import { GitError, type Git } from './git';
 
 export function branchOptions(s: Snapshot) {
   return s.refs
@@ -8,7 +9,23 @@ export function branchOptions(s: Snapshot) {
       ref: r.name,
       name: r.name.replace(/^refs\/(heads|remotes)\//, ''),
       remote: r.name.startsWith('refs/remotes/'),
+      checkedOut: !!r.checkedOut,
     }));
+}
+
+export async function deletionNeedsBackup(g: Git, s: Snapshot, name: string) {
+  const branch = s.refs.find((r) => r.name === 'refs/heads/' + name && !r.symbolic);
+  if (!branch) throw new Error('INVALID_REF');
+  if (branch.checkedOut || name === s.branch) throw new Error('BRANCH_IN_USE');
+  if (!s.head) return true;
+  const upstream = s.refs.find((r) => r.name === branch.upstream);
+  const targets = new Set([s.head, ...(upstream ? [upstream.oid] : [])]);
+  for (const target of targets) {
+    const result = await g.run(s.repo.root, ['merge-base', '--is-ancestor', branch.oid, target]);
+    if (result.kind === 'exit' && result.code === 1) return true;
+    if (result.kind !== 'exit' || result.code !== 0) throw new GitError(result);
+  }
+  return false;
 }
 
 export async function switchParams(

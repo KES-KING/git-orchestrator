@@ -1,5 +1,13 @@
 # Git Orchestrator doğrulama ve kabul kaydı
 
+## 0.15.0 dal ve depo yönetimi
+
+| Kullanıcı işlemi | Doğrulama |
+| --- | --- |
+| Dal geçmişini değiştirme | Ayrı commit’leri bulunan iki dal arasında geçişte liste ve takvim seçilen ucu izledi. Tüm dallar görünümü iki geçmişi birlikte gösterdi. Dal kapsamı gün ve sayfa filtreleriyle, detached HEAD ile ve ilk commit’i bekleyen bir dalda denetlendi. [Geçmiş testleri](../tests/workbench.test.ts) |
+| Dal oluşturma ve silme | Hazırlanmış ve hazırlanmamış dosyalar yeni dala taşındı. Kurulu panelde silme iptal edildiğinde dal aynı commit’te kaldı. Birleştirilmemiş dalın silinmesi onaylandığında kurtarma referansı eski ucu gösterdi. Başka bir çalışma kopyasında açık olan dal ve onaydan sonra ucu değişen dal korundu. [Git testleri](../tests/sidebar-actions.test.ts) · [VS Code testi](../scripts/desktop-test.mjs) |
+| Depoyu listeden kaldırma | Çalışma alanındaki depo listeden kaldırıldıktan sonra yeni VS Code oturumunda gizli kaldı. Aynı klasör **Depo ekle** ile yeniden seçildi ve diğer deponun commit mesajı taslağı korundu. Çalışma alanı dışından elle eklenen ikinci bir depo da kaldırıldı. Git dizini ve commit edilmemiş dosya içeriği diskte doğrulandı. [Kurulu eklenti testi](../scripts/desktop-test.mjs) |
+
 ## 0.14.0 Changes akışı
 
 | Kullanıcı işlemi | Doğrulama |

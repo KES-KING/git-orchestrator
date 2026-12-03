@@ -37,6 +37,22 @@ test('calendar pages select original author days before pagination, including co
     (await f.run('log', '--topo-order', '--format=%H')).split('\n'),
   );
   assert.deepEqual(await h.page(s, { day: '1970-01-01' }), []);
+  await f.run('branch', 'short', 'HEAD~207');
+  const state = await f.state();
+  const main = await h.range(state, 'branch'),
+    short = await h.range(state, 'branch', 'refs/heads/short');
+  assert.equal((await h.page(state, { day: key, offset: 200 }, undefined, main)).length, 11);
+  assert.equal((await h.page(state, { day: key }, undefined, short)).length, 4);
+  assert.deepEqual(await h.page(state, { offset: 200 }, undefined, short), []);
+  await f.run('switch', '--detach', 'short');
+  const detached = await f.state();
+  assert.equal((await h.activity(detached, undefined, await h.range(detached, 'branch'))).total, 4);
+  await f.run('switch', '--orphan', 'fresh');
+  const unborn = await f.state(),
+    blank = await h.range(unborn, 'branch');
+  assert.deepEqual(await h.page(unborn, {}, undefined, blank), []);
+  assert.equal((await h.activity(unborn, undefined, blank)).total, 0);
+  assert.equal((await h.activity(unborn, undefined, await h.range(unborn, 'all'))).total, 211);
   const m = { v: 1, id: 'q', type: 'history', repo: f.repo.id, snapshot: s.id, generation: s.generation };
   for (const query of [{ day: '2026-02-31' }, { direction: 'both' }, { direction: 'outgoing', day: key }])
     assert.throws(() => parseRequest({ ...m, query }), /INVALID_QUERY/);

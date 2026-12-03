@@ -1,5 +1,11 @@
 # Değişiklik günlüğü
 
+## 0.15.0 — 3 Aralık 2026
+
+- Commit grafiği, günlük takvim ve seçilen günün commit listesi açık dalın geçmişini gösterir. Ortak atalar ve merge’ler korunur. Bütün depoyu incelemek için **Grafik işlemleri → Tüm dalları göster** kullanılabilir.
+- Dal seçicisindeki **Yeni dal oluştur ve geç…** mevcut commit’ten bir yerel dal açar. Dal satırındaki çöp kutusu silmeden önce dalın adını göstererek onay ister. Birleştirilmemiş commit’ler **Yedekle ve sil** ile kurtarma referansında saklanır.
+- **Depolar → … → Depoyu listeden kaldır** seçili çalışma kopyasını bu çalışma alanının listesinden çıkarır. Diskteki dosyalar, Git geçmişi ve taslaklar korunur. Depoyu tekrar göstermek için **Depo ekle** ile klasörünü seçin.
+
 ## 0.14.0 — 3 Aralık 2026
 
 - Hazırlama, hazırlıktan çıkarma, commit ve push işlemleri tıkladığınızda başlar. Dosya, index ve uzak hedef kontrolleri arka planda çalışır.

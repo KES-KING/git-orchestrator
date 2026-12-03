@@ -1,6 +1,6 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
-import type { CommitActivity } from '../src/history';
+import type { CommitActivity, HistoryScope } from '../src/history';
 import { context, send, type Model, type T } from './model';
 
 const dayMs = 86400000;
@@ -14,6 +14,7 @@ function Calendar({
   activity,
   language,
   shallow,
+  scope,
   onDay,
   appliedDay,
   t,
@@ -21,6 +22,7 @@ function Calendar({
   activity: CommitActivity;
   language: string;
   shallow: boolean;
+  scope: string;
   t: T;
 } & DayFilter) {
   const counts = useMemo(() => new Map(activity.days), [activity]);
@@ -133,7 +135,6 @@ function Calendar({
     if (columns > 54 && date.getUTCMonth() === 0) return String(date.getUTCFullYear());
     return formats.month.format(date);
   };
-  const scope = t('activityScope');
   const caption = formats.range.formatRange(first * dayMs, last * dayMs);
   if (compact)
     return (
@@ -289,14 +290,22 @@ export function Activity({
   m,
   t,
   shallow,
+  scope,
+  reference,
+  label,
   onDay,
   appliedDay,
-}: { m: Model; t: T; shallow: boolean } & DayFilter) {
-  const key = JSON.stringify([m.session, m.repo, m.historyId]);
+}: { m: Model; t: T; shallow: boolean; scope: HistoryScope; reference?: string; label: string } & DayFilter) {
+  const key = JSON.stringify([m.session, m.repo, m.historyId, scope, reference]);
   const [result, setResult] = useState<{ key: string; activity?: CommitActivity; error?: string }>();
   useEffect(() => {
     if (!m.repo || !m.historyId) return;
-    const id = send('activity', { ...context(m), historyId: m.historyId });
+    const id = send('activity', {
+      ...context(m),
+      historyId: m.historyId,
+      scope,
+      ...(reference && { ref: reference }),
+    });
     const receive = ({ data }: MessageEvent) => {
       if (data.requestId !== id || data.repo !== m.repo || data.historyId !== m.historyId) return;
       if (data.type === 'activity') setResult({ key, activity: data.activity });
@@ -314,6 +323,11 @@ export function Activity({
       </p>
     );
   return (
-    <ActivityChart activity={current.activity} language={m.language} {...{ shallow, t, onDay, appliedDay }} />
+    <ActivityChart
+      activity={current.activity}
+      language={m.language}
+      scope={label}
+      {...{ shallow, t, onDay, appliedDay }}
+    />
   );
 }
