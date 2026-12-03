@@ -135,7 +135,7 @@ async function visit(protocol) {
     // The explorer sees this file only after the connection to the remote workspace is ready.
     await page.getByText('fixture.txt', { exact: true }).first().waitFor({ timeout: 90000 });
     await page.keyboard.press('Control+Shift+p');
-    const input = page.locator('.quick-input-widget input').first();
+    const input = page.locator('.quick-input-widget .monaco-inputbox input:visible').first();
     await input.fill('>Git Orchestrator: Open Git Orchestrator');
     await page
       .locator('.quick-input-widget .monaco-list-row')
@@ -148,8 +148,8 @@ async function visit(protocol) {
         if (await f.getByRole('button', { name: 'workspace', exact: true }).count()) return f;
     });
     await frame.getByRole('button', { name: 'workspace', exact: true }).click();
-    await frame.getByRole('heading', { name: 'Unstaged 1', exact: true }).waitFor();
-    const host = await frame.locator('header .context').innerText();
+    await frame.getByRole('heading', { name: 'Unstaged changes 1', exact: true }).waitFor();
+    const host = await frame.locator('.remote-host').innerText();
     assert.match(host, protocol === 'ssh' ? /ssh-remote@/ : /(attached-container|dev-container)@/);
     await page.keyboard.press('Control+Shift+p');
     await input.fill('>Git Orchestrator: Open Repository Terminal');
@@ -172,29 +172,33 @@ async function visit(protocol) {
     await page.keyboard.type('exit');
     await page.keyboard.press('Enter');
     console.log('REMOTE_TERMINAL_CWD_OK ' + protocol);
+    await frame.locator('.file-link').first().hover();
     await frame.locator('.file').getByRole('button', { name: 'Stage files', exact: true }).click();
     await page
       .getByRole('button', { name: /Execute reviewed plan/i })
       .first()
       .click();
-    await frame.getByRole('heading', { name: 'Staged 1', exact: true }).waitFor();
+    await frame.getByRole('heading', { name: 'Staged changes 1', exact: true }).waitFor();
     assert.equal(
       (
         await docker('exec', '-w', remotePath, containerId, 'git', 'diff', '--cached', '--name-only')
       ).stdout.trim(),
       'fixture.txt',
     );
+    await frame.locator('.file-link').first().hover();
     await frame.locator('.file').getByRole('button', { name: 'Unstage files', exact: true }).click();
     await page
       .getByRole('button', { name: /Execute reviewed plan/i })
       .first()
       .click();
-    await frame.getByRole('heading', { name: 'Unstaged 1', exact: true }).waitFor();
+    await frame.getByRole('heading', { name: 'Unstaged changes 1', exact: true }).waitFor();
     await docker('exec', '-w', remotePath, containerId, 'git', 'stash', 'push', '-m', 'remote-test');
-    await frame.getByRole('button', { name: 'Refresh', exact: true }).click();
-    await frame.getByRole('heading', { name: 'Unstaged 0', exact: true }).waitFor();
-    await frame.getByRole('button', { name: 'History', exact: true }).click();
-    await frame.getByRole('button', { name: 'Interactive rebase', exact: true }).click();
+    await page.keyboard.press('Control+Shift+p');
+    await input.fill('>Git Orchestrator: Refresh Repositories');
+    await input.press('Enter');
+    await frame.getByText('Working tree clean', { exact: true }).waitFor();
+    await frame.getByRole('button', { name: 'Graph actions', exact: true }).click();
+    await frame.getByRole('menuitem', { name: 'Interactive rebase', exact: true }).click();
     const field = async (title, value) => {
       const widget = page.locator('.quick-input-widget').filter({ hasText: title });
       const control = widget.locator('input').first();
@@ -246,8 +250,7 @@ async function visit(protocol) {
       await frame
         .getByText(/workspace host is not responding/i)
         .waitFor({ state: 'detached', timeout: 60000 });
-      await frame.getByRole('button', { name: 'Changes', exact: true }).click();
-      await frame.getByRole('heading', { name: 'Unstaged 1', exact: true }).waitFor();
+      await frame.getByRole('heading', { name: 'Unstaged changes 1', exact: true }).waitFor();
       assert.equal(await frame.getByText(/STALE_PLAN|WRONG_TARGET/).count(), 0);
       console.log('REMOTE_RECONNECT_OK ' + protocol);
     }

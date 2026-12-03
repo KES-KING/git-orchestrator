@@ -77,6 +77,7 @@ export async function parameters(
   draft: string,
   ids: string[] = [],
   initialRef = '',
+  useCommitDefaults = false,
 ): Promise<Params> {
   const p: Params = {},
     root = s.repo.root,
@@ -149,13 +150,15 @@ export async function parameters(
       p.message =
         draft ||
         (await input(t('draft'), a === 'amend' ? await g.text(root, ['log', '-1', '--format=%B']) : ''));
-      p.author = await input(t('authorHint'), '', true);
-      p.sign = (
-        await pick(
-          t('sign'),
-          (['configured', 'signed', 'unsigned'] as const).map((value) => ({ value, label: t(value) })),
-        )
-      ).value;
+      if (!useCommitDefaults) {
+        p.author = await input(t('authorHint'), '', true);
+        p.sign = (
+          await pick(
+            t('sign'),
+            (['configured', 'signed', 'unsigned'] as const).map((value) => ({ value, label: t(value) })),
+          )
+        ).value;
+      }
       if (!s.files.some((f) => f.staged) && a !== 'amend') p.empty = await yes(t, t('allowEmpty'));
       if (a === 'commitPush') await net();
       break;

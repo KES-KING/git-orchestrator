@@ -22,12 +22,14 @@ const expected = new Set([
     'package.nls.tr.json',
     'readme.md',
     'docs/user-guide.md',
+    'docs/images/sidebar-narrow.png',
     'media/activity.svg',
     'media/icon.png',
     'dist/extension.cjs',
     'dist/editor-helper.cjs',
     'dist/askpass.sh',
     'dist/webview.css',
+    'dist/codicon.ttf',
     'dist/webview.js',
   ].map((p) => 'extension/' + p),
 ]);
@@ -52,7 +54,7 @@ await new Promise((resolve, reject) => {
         assert.equal(manifest.version, pkg.version);
         assert.equal(manifest.main, './dist/extension.cjs');
       }
-      if (/^extension\/(?:dist|media)\//.test(entry.fileName))
+      if (/^extension\/(?:dist|media|docs\/images)\//.test(entry.fileName))
         assert.ok(data.equals(await fs.readFile(entry.fileName.slice(10))), 'Build content mismatch');
       if (entry.fileName === 'extension/dist/askpass.sh' && process.platform !== 'win32')
         assert.ok((entry.externalFileAttributes >>> 16) & 0o100, 'askpass must be executable');
@@ -70,7 +72,7 @@ const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd
 const inputs = git('ls-files', '--cached', '--others', '--exclude-standard', '-z')
   .split('\0')
   .filter((f) =>
-    /^(src\/|webview\/|media\/|scripts\/build\.mjs$|package(?:-lock|\.nls(?:\.tr)?)?\.json$|README\.md$|CHANGELOG\.md$|LICENSE$|THIRD_PARTY_NOTICES\.md$|docs\/user-guide\.md$|\.vscodeignore$)/.test(
+    /^(src\/|webview\/|media\/|scripts\/build\.mjs$|package(?:-lock|\.nls(?:\.tr)?)?\.json$|README\.md$|CHANGELOG\.md$|LICENSE$|THIRD_PARTY_NOTICES\.md$|docs\/(?:user-guide\.md|images\/sidebar-narrow\.png)$|\.vscodeignore$)/.test(
       f,
     ),
   )

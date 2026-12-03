@@ -2,15 +2,23 @@
 
 ## Depo seçimi ve günlük işler
 
-Activity Bar’daki depo satırında adı, branch’i ve değişen dosya sayısını görebilirsiniz. Satırı açın veya sağ tıklayıp işlem ya da terminal seçin. Terminal seçilen worktree kökünde açılır. Terminal komutlarından sonra pencereye döndüğünüzde durum yenilenir.
+Activity Bar’da Git Orchestrator’u seçin. Geniş kenar çubuğunda soldan sağa **Depolar**, **Commit grafiği** ve **Değişiklikler** görünür. Dar kenar çubuğunda bu bölümler alt alta yerleşir. Bölüm adını seçerek daraltıp genişletebilirsiniz. Depo listesindeki satır aktif branch’i ve değişen dosya sayısını gösterir. Uzak bağlantıda host adı listenin altında görünür. Depo seçtikten sonra **Depolar → …** menüsünden o worktree için terminal açabilir, depoyu sabitleyebilir veya gruplayabilirsiniz.
+
+![Kurulu VSIX ile dar kenar çubuğunda repo seçimi, commit grafiği ve commit mesajı alanı](images/sidebar-narrow.png)
 
 Yeni repo için **Initialize** ya da **Clone** komutunda üst klasörü seçip yeni bir klasör yolu girin. Hedef varsa içi boş olmalıdır. Manuel ekleme ve workspace köklerinden sınırlı derinlikte keşif desteklenir. Açık bir bare repoda geçmiş, ref ve fetch gibi işlemler kullanılabilir.
 
-Changes ekranında dosya adına tıklamak karşılaştırmayı açar. Staged için HEAD–index, unstaged için index–çalışma kopyası kullanılır. **Blok veya satır hazırla** içinde tek tek satırları veya bütün blokları seçin. Kısmi hazırlama yeni metin dosyalarında da çalışır. Dosya türü, mod değişikliği, rename veya Git LFS işaretçisi satır seçimini engelliyorsa dosya düzeyinde hazırlama kullanın. UTF-8 ile kayıpsız gösterilemeyen POSIX yollarında dosya düzeyi staging ham baytlarla yapılır. Birleşmiş Git kaydı ve ayrı çalışma değişikliği aynı dosya için iki listede görülebilir.
+**Değişiklikler** bölümünde dosya adına tıklamak VS Code fark editörünü açar. Satırdaki **+** ile dosya hazırlanır, **−** ile hazırlananlardan çıkarılır. Klavyeyle dosyaya odaklanınca işlem düğmeleri görünür. **Shift+F10** dosyanın menüsünü açar. Staged için HEAD–index, unstaged için index–çalışma kopyası kullanılır. Dosyanın bağlam menüsündeki **Blok veya satır hazırla** içinde tek tek satırları veya bütün blokları seçin. Kısmi hazırlama yeni metin dosyalarında da çalışır. Dosya türü, mod değişikliği, rename veya Git LFS işaretçisi satır seçimini engelliyorsa dosya düzeyinde hazırlama kullanın. UTF-8 ile kayıpsız gösterilemeyen POSIX yollarında dosya düzeyi staging ham baytlarla yapılır. Birleşmiş Git kaydı ve ayrı çalışma değişikliği aynı dosya için iki listede görülebilir.
 
 ## Geçmişi inceleme ve düzenleme
 
-Geçmiş sayfası 200 commit getirir. Parent kimlikleri, yüklenmemiş bağlantılar ve sığ/kısmi klon bilgisi grafiğe eşlik eder. Ortak taban karşılaştırmasında birden fazla merge-base bulunursa tabanı seçin. Commit kümesi karşılaştırması ulaşılabilen commit’leri, ağaç karşılaştırması dosya farkını gösterir. Ayrıntılarda merge ebeveynini veya combined diff’i seçebilirsiniz.
+Commit mesajını **Değişiklikler** bölümündeki kutuya yazın. **Commit** veya **Ctrl+Enter** (macOS’ta **⌘+Enter**) hazırlanan içerik için incelemeyi açar. Commit’in yanındaki ok amend ve commit/push seçeneklerini, **Değişiklikler → … → İşlemler** günlüğü açar.
+
+**Commit grafiği** topolojik sırayla 200’er commit yükler. Renkli hatlar ve çift halkalı merge düğümleri dalların ayrıldığı ve birleştiği yerleri gösterir. Etiketler doğrudan işaret ettikleri commit üzerindedir. Bir satıra tıklayın veya klavyeyle odaklanıp Enter’a basın. Tam SHA, mesaj, yazar, kaydeden, saat dilimleri ve ebeveynler grafiğin altında açılır. Tam SHA’yı yanındaki simgeyle panoya kopyalayabilirsiniz.
+
+Merge’de varsayılan dosya farkı ilk ebeveyne göredir. **Ebeveynle karşılaştır** ile başka bir ebeveyn seçin ve dosyaya tıklayın. **Birleşik merge farkı** Git’in combined diff çıktısını gösterir. **Bu merge ile gelen commit’ler** diğer ebeveynlerden ulaşılan, ilk ebeveynin geçmişinde olmayan commit’leri bir kez listeler. Fast-forward işleminde çizgi doğrusal devam eder. Silinmiş dalın adı tahmin edilmez. Sığ klonda eksik ebeveyn belirtilir.
+
+Grafiğin filtre simgesi ref, yazar, tarih, mesaj veya dosya yoluna göre aramayı açar. **Grafik işlemleri** menüsünde iki ref’i karşılaştırabilir veya etkileşimli rebase başlatabilirsiniz. Ortak taban karşılaştırmasında birden fazla merge-base varsa tabanı seçin.
 
 Aktif çalışma alanı hostu yanıt vermeyi keserse panel son gözlemi korur ve tekrar bağlantıda durumu yeniler. Bu sırada yeni bir Git işlemi gönderilemez.
 

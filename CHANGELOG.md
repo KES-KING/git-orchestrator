@@ -1,5 +1,11 @@
 # Değişiklik günlüğü
 
+## 0.10.0 — 3 Aralık 2026
+
+- Depolar, commit grafiği ve değişiklikler Activity Bar’daki tek bir uyarlanabilir görünümde açılır.
+- Commit ayrıntısı, ebeveyn seçimi, merge ile gelen commit’ler ve güncel dal üyelikleri grafiğin içinde gösterilir. Dosya farkı VS Code editöründe açılır.
+- Dosya satırından stage/unstage, bağlam menüsünden satır hazırlama ve mesaj alanından klavyeyle commit desteklenir. Önceki worktree taslakları ve repo tercihleri korunur.
+
 ## 0.9.0 — 3 Aralık 2026
 
 İlk kurulabilir yerel önizleme. Çoklu depo keşfi, worktree bazlı taslaklar, değişiklik hazırlama, sayfalı geçmiş grafiği, ref ve remote yönetimi, etkileşimli rebase, submodule/LFS işlemleri, korumalı kurtarma ve yerel işlem günlüğü eklendi. Bu önizlemeden önce depoda şartname ve marka paketi bulunuyordu.

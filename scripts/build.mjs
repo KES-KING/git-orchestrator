@@ -22,5 +22,11 @@ await Promise.all([
   }),
   copyFile('src/editor-helper.cjs', 'dist/editor-helper.cjs'),
   copyFile('src/askpass.sh', 'dist/askpass.sh').then(() => chmod('dist/askpass.sh', 0o755)),
-  copyFile('webview/style.css', 'dist/webview.css'),
+  build({
+    entryPoints: ['webview/style.css'],
+    bundle: true,
+    outfile: 'dist/webview.css',
+    loader: { '.ttf': 'file' },
+    assetNames: '[name]',
+  }),
 ]);

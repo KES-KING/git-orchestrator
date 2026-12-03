@@ -7,6 +7,8 @@ export const extra = [
   'editFile',
   'compare',
   'detail',
+  'historyDiff',
+  'copyOid',
   'check',
   'reflog',
   'fsck',
@@ -33,7 +35,20 @@ export const extra = [
 export interface Request {
   v: 1;
   id: string;
-  type: 'ping' | 'ready' | 'select' | 'act' | 'draft' | 'view' | 'history' | 'files' | 'cancel' | 'editor';
+  type:
+    | 'ping'
+    | 'ready'
+    | 'select'
+    | 'act'
+    | 'draft'
+    | 'view'
+    | 'history'
+    | 'commitDetail'
+    | 'combined'
+    | 'merged'
+    | 'files'
+    | 'cancel'
+    | 'editor';
   repo?: string;
   snapshot?: string;
   generation?: number;
@@ -41,6 +56,7 @@ export interface Request {
   selection?: string[];
   side?: string;
   ref?: string;
+  parent?: string;
   text?: string;
   offset?: number;
   query?: Record<string, string>;
@@ -53,9 +69,12 @@ const keys: Record<Request['type'], string[]> = {
   ready: [],
   select: ['repo'],
   view: ['repo', 'snapshot', 'generation', 'text'],
-  act: ['repo', 'snapshot', 'generation', 'action', 'selection', 'side', 'ref', 'job'],
+  act: ['repo', 'snapshot', 'generation', 'action', 'selection', 'side', 'ref', 'parent', 'job', 'text'],
   draft: ['repo', 'snapshot', 'generation', 'text'],
   history: ['repo', 'snapshot', 'generation', 'query', 'offset'],
+  commitDetail: ['repo', 'snapshot', 'generation', 'ref', 'parent'],
+  combined: ['repo', 'snapshot', 'generation', 'ref'],
+  merged: ['repo', 'snapshot', 'generation', 'ref', 'offset'],
   files: ['repo', 'snapshot', 'generation', 'offset'],
   cancel: ['repo', 'snapshot', 'generation', 'job'],
   editor: ['editId', 'text', 'rows'],
@@ -102,6 +121,23 @@ export function parseRequest(x: unknown): Request {
     throw new Error('INVALID_SELECTION');
   if (m.side !== undefined && !['staged', 'unstaged', 'untracked', 'conflict'].includes(String(m.side)))
     throw new Error('INVALID_REQUEST');
+  const objectId = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+  if (
+    (['commitDetail', 'combined', 'merged'].includes(String(m.type)) ||
+      ['historyDiff', 'copyOid'].includes(String(m.action))) &&
+    (typeof m.ref !== 'string' || !objectId.test(m.ref))
+  )
+    throw new Error('INVALID_OID');
+  if (m.parent !== undefined && (typeof m.parent !== 'string' || !objectId.test(m.parent)))
+    throw new Error('INVALID_PARENT');
+  if (m.action === 'historyDiff' && (!Array.isArray(m.selection) || m.selection.length !== 1))
+    throw new Error('INVALID_SELECTION');
+  if (
+    m.type === 'act' &&
+    m.text !== undefined &&
+    !['commit', 'commitPush', 'amend'].includes(String(m.action))
+  )
+    throw new Error('INVALID_TEXT');
   if (m.ref !== undefined && (typeof m.ref !== 'string' || m.ref.length > 2048 || /[\x00-\x1f]/.test(m.ref)))
     throw new Error('INVALID_REF');
   if (

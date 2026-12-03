@@ -83,14 +83,50 @@ exports.run = async function () {
     await fs.writeFile(path.join(gate, 'ready'), '');
     await waitForFile(path.join(gate, 'connected'));
   }
+  const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(a.path, 'readme.txt')));
+  await vscode.window.showTextDocument(doc);
+  const tabList = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs);
+  const before = tabList().map((t) => t.label);
   await vscode.commands.executeCommand('gitOrchestrator.open');
-  const deadline = Date.now() + 10000;
-  const visible = () =>
-    vscode.window.tabGroups.all.flatMap((g) => g.tabs).some((tab) => tab.label === 'Git Orchestrator');
-  while (!visible() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
-  assert.ok(visible(), 'Webview editor did not open');
+  const deadline = Date.now() + 15000;
+  while (!api.sidebarVisible() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+  assert.ok(api.sidebarVisible(), 'Activity Bar view did not open');
+  assert.deepEqual(
+    tabList().map((t) => t.label),
+    before,
+  );
   await vscode.commands.executeCommand('gitOrchestrator.refresh');
   assert.equal((await api.repositories()).length, 2);
-  if (gate) await waitForFile(path.join(gate, 'done'));
+  if (gate) {
+    await waitForFile(path.join(gate, 'reviewed'));
+    assert.deepEqual(
+      tabList().map((t) => t.label),
+      before,
+    );
+    assert.equal(vscode.window.activeTextEditor?.document.uri.toString(), doc.uri.toString());
+    await fs.writeFile(path.join(gate, 'tabs-ok'), '');
+    for (const [file, left, right] of [
+      ['historical', '', 'export const service = true;'],
+      ['working', 'base', 'base\nedit'],
+    ]) {
+      await waitForFile(path.join(gate, file));
+      const end = Date.now() + 10000;
+      let matches = false;
+      while (!matches && Date.now() < end) {
+        const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+        if (tab?.input instanceof vscode.TabInputTextDiff) {
+          const [oldDoc, newDoc] = await Promise.all(
+            [tab.input.original, tab.input.modified].map((uri) => vscode.workspace.openTextDocument(uri)),
+          );
+          matches =
+            oldDoc.getText().trim() === left && newDoc.getText().replace(/\r\n/g, '\n').trim() === right;
+        }
+        if (!matches) await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.ok(matches, 'Incorrect native diff for ' + file);
+      await fs.writeFile(path.join(gate, file + '-ok'), '');
+    }
+    await waitForFile(path.join(gate, 'done'));
+  }
   console.log('INSTALLED_HOST_OK ' + vscode.version + ' repos=' + roots.length);
 };

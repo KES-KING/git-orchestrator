@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
-import { randomUUID } from 'node:crypto';
-import { Git, GitError, fields, lossless, resolveCommit, display, redact } from './git';
+import { randomUUID, createHash } from 'node:crypto';
+import { Git, GitError, fields, lossless, display, redact } from './git';
 import { type Snapshot, selected, safeFile } from './repository';
 import { compare } from './history';
 import { readVersion } from './changes';
@@ -30,6 +30,19 @@ export class Documents {
         }
     }
     return uri;
+  }
+  async diff(data: Buffer[], name: string, range: string, binaryLabel: string) {
+    const contents = data.map((b) => {
+      if (b.includes(0) || !Buffer.from(b.toString()).equals(b))
+        return binaryLabel + '\n' + b.length + ' B · SHA-256 ' + createHash('sha256').update(b).digest('hex');
+      return b.toString();
+    });
+    await vscode.commands.executeCommand(
+      'vscode.diff',
+      this.uri(contents[0], name),
+      this.uri(contents[1], name),
+      name + ' · ' + range,
+    );
   }
   async show(name: string, content: string) {
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(this.uri(content, name)), {
@@ -89,26 +102,7 @@ export async function inspect(
       readVersion(g, s, info.side === 'staged' && f.original ? f.original : f.raw, left),
       readVersion(g, s, f.raw, right),
     ]);
-    if (
-      data.some(
-        (b) =>
-          b.includes(0) ||
-          !Buffer.from(b.toString()).equals(b) ||
-          b.toString('utf8', 0, 50).startsWith('version https://git-lfs.github.com/spec/v1'),
-      )
-    ) {
-      await docs.show(
-        name + '.txt',
-        t('binary') + '\n' + left + ' → ' + right + '\n' + data.map((b) => b.length + ' B').join(' → '),
-      );
-      return;
-    }
-    await vscode.commands.executeCommand(
-      'vscode.diff',
-      docs.uri(data[0].toString(), name),
-      docs.uri(data[1].toString(), name),
-      f.label + ' · ' + left + ' → ' + right,
-    );
+    await docs.diff(data, f.label, left + ' → ' + right, t('binary'));
     return;
   }
   if (action === 'compare') {
@@ -165,24 +159,6 @@ export async function inspect(
       docs.uri(data[1].toString(), file.label),
       file.label + ' · ' + (result.base ?? result.from) + ' → ' + result.to,
     );
-    return;
-  }
-  if (action === 'detail') {
-    const oid = await resolveCommit(g, root, info.ref ?? 'HEAD');
-    const parents = (await g.text(root, ['show', '-s', '--format=%P', oid])).split(' ').filter(Boolean);
-    const parent =
-      parents.length > 1 ? await choose(t('parentsChoose'), [...parents, 'combined']) : parents[0];
-    const meta = await g.text(root, ['show', '-s', '--format=fuller', oid]);
-    const args =
-      parent && parent !== 'combined'
-        ? ['diff', parent, oid]
-        : ['show', ...(parent === 'combined' ? ['--cc'] : ['--root']), '--format=', oid];
-    const patch = await g.text(
-      root,
-      [...args, '--no-color', '--no-ext-diff', '--no-textconv', '--stat', '--patch', '--'],
-      { limit: 4 * 1024 * 1024 },
-    );
-    await docs.show(oid.slice(0, 12) + '.diff', meta + '\n\n' + (parent ?? '∅') + ' → ' + oid + '\n' + patch);
     return;
   }
   if (action === 'worktreeOpen') {

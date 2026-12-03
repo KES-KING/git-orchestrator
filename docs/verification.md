@@ -1,8 +1,24 @@
 # Git Orchestrator doğrulama ve kabul kaydı
 
-Git Orchestrator 0.9.0 bir **önizleme** sürümüdür. İlk doğrulamada aynı VSIX, 3 Aralık 2026’da temiz Linux profillerinde, Remote SSH’ta ve Dev Containers’da çalıştırıldı. [35 gereksinimin uygulama ve test eşleştirmesi](traceability.md) · [Kullanım ve sınırlamalar](user-guide.md)
+## 0.10.0 kenar çubuğu
 
-## GitHub Actions platform sonuçları
+3 Aralık 2026’da ayrı VS Code profillerine kurulan önizleme VSIX’iyle aşağıdaki kontroller yürütüldü. GitHub Actions her kaynak değişikliği için aynı derlemenin paketini Linux, Windows ve macOS’ta minimum ve kararlı VS Code sürümlerine kurar. İndirilen paketin kaynak commit’i ve özeti arşivdeki `build-record.json` ve `SHA256SUMS` dosyalarındadır. [Güncel çalışmalar ve paketler](https://github.com/KES-KING/git-orchestrator/actions/workflows/verify.yml?query=branch%3Amain)
+
+| Kontrol | 0.10.0 sonucu |
+| --- | --- |
+| Git ve commit grafiği | 44 otomatik test geçti. Gerçek depolarda üç ebeveynli merge, silinmiş dal, fast-forward, ilk ve diğer ebeveynlere göre dosya farkı, SHA-256 depoda rename ve 200 commit’lik sayfa sınırı doğrulandı. [Grafik ve ebeveyn testleri](../tests/sidebar.test.ts) |
+| Kurulu VSIX ve editör | Linux’ta VS Code 1.96.0 ve 1.144.1 ile Activity Bar görünümü açıldı. Depo ve merge seçimi boyunca sekmeler ve etkin metin belgesi korundu. Geçmişten veya çalışma kopyasından bir dosya seçildiğinde yerleşik fark editöründeki iki belge beklenen içerikle eşleşti. [Kurulu eklenti testi](../tests/host.cjs) |
+| Yerleşim ve klavye | 320 ve 375 pikselde üç bölüm alt alta, 760 ve 1000 pikselde yan yana kaldı. Türkçe ve İngilizce, geciken commit yanıtı, filtreler ve sanallaştırma sınandı. Gerçek masaüstünde üç temada klavyeyle depo ve commit seçme, stage ve commit işlemleri geçti. Orca, commit satırını ve hazırlama düğmesini seslendirdi. [Tarayıcı testi](../scripts/ui-test.mjs) · [Masaüstü testi](../scripts/desktop-test.mjs) |
+| Yükseltme ve uzak host | Gerçek 0.9.0 paketinde kaydedilen seçili depo ve mesaj taslağı aynı profilde 0.10.0’a taşındı. İkinci worktree’nin taslağı ayrı kaldı. Remote SSH ve Dev Containers oturumlarında repo terminali, stage/unstage, rebase yardımcısı ve bağlantı kesintisinden dönüş geçti. [Uzak oturum testi](../scripts/remote-test.mjs) |
+| Büyük geçmiş | 10 geçici depo ve 100.000 commit ile ilk 200 commit’in Git’ten okunup ayrıştırılması 377,2 ms sürdü. Aynı sayfanın 40 önbellek okumasında p95 0,0068 ms oldu. Ölçüm yerel Linux hostundaki geçmiş servisine aittir. [Ölçüm betiği](../scripts/benchmark.ts) |
+
+[Geniş kenar çubuğu](images/sidebar-wide.png) · [Dar kenar çubuğu](images/sidebar-narrow.png) · [Kullanıcı kılavuzu](user-guide.md)
+
+## 0.9.0 önizlemesinin doğrulama kaydı
+
+İlk önizlemenin aşağıdaki paket özeti, platform sonuçları ve performans ölçümleri 0.9.0’a aittir. [35 gereksinimin uygulama ve test eşleştirmesi](traceability.md)
+
+### GitHub Actions platform sonuçları
 
 3 Aralık 2026’da `499bd14` commit’i için derleme ve altı kurulu eklenti görevi geçti. Her görev aynı derlemenin VSIX’ini indirdi. Aşağıdaki her hücrede 40 Git testi, temiz profilde kurulum, iki depoyu keşfetme, seçili deponun terminalinde dosya oluşturma, değişikliği algılama, yeniden açma, kaldırma ve sentetik 0.8.0 paketinden yükseltme sınandı. [GitHub Actions çalışma kaydı](https://github.com/KES-KING/git-orchestrator/actions/runs/47080041053)
 
@@ -14,7 +30,7 @@ Git Orchestrator 0.9.0 bir **önizleme** sürümüdür. İlk doğrulamada aynı 
 
 Ubuntu’da masaüstü penceresinde stage/unstage onayı, klavye ve tema kontrolleri ile Kısıtlı Mod da sınandı. Dosya adı örnekleri her platformun desteklediği biçimleri kullanır. Örneğin geçersiz UTF-8 baytları içeren dosya adları Linux’ta sınandı, macOS dosya sistemi bu adları oluşturmayı reddetti. Her derlemenin dosya özeti ve kaynak commit’i indirilen arşivin `SHA256SUMS` ve `build-record.json` dosyalarında bulunur. [Platform iş akışı](../.github/workflows/verify.yml)
 
-## İlk yerel doğrulamada kullanılan paket
+### İlk yerel doğrulamada kullanılan paket
 
 | Alan | Değer |
 | --- | --- |
@@ -28,7 +44,7 @@ Ubuntu’da masaüstü penceresinde stage/unstage onayı, klavye ve tema kontrol
 
 İlk paket çalışma ağacında bekleyen değişikliklerle üretildi. Yukarıdaki kaynak girdisi özeti o pakete aittir. Her yeni derlemede `artifacts/build-record.json` kaynak girdilerinin özetini, çalışma ağacının durumunu ve VSIX içindeki her dosyanın özetini kaydeder. İlk doğrulamada arşiv içindeki kod ve ikonlar derleme çıktılarıyla bayt düzeyinde eşleştirildi, yardımcı dosya izni kontrol edildi. Özgün şartname ve marka paketinin kendi `MANIFEST.sha256` doğrulaması da geçti. [Paket denetimi](../scripts/verify-package.mjs)
 
-## Çalıştırılan doğrulamalar
+### Çalıştırılan doğrulamalar
 
 | Ortam | Sonuç |
 | --- | --- |
@@ -49,7 +65,7 @@ Ayrı bir Git aktarımı testinde sunucu normal kullanıcıyla çalıştı ve ho
 
 SSH ve Dev Container kontrolleri aynı fiziksel bilgisayarda, gerçek uzak eklentiler ve sunucu süreçleriyle yürütüldü. Konteyner askıya alındığında son durum görünür kaldı. Uyarı gösterildikten sonra konteynerin çalışması sürdürüldü ve panel uzak dosyanın tekrar unstaged olduğunu okudu. Kurumsal ağ gecikmesi, proxy, donanım anahtarı ve konteynerin farklı mount ile yeniden oluşturulması bu sonucun kapsamı dışındadır. [Uzak oturum testi](../scripts/remote-test.mjs)
 
-## Performans ve erişilebilirlik
+### Performans ve erişilebilirlik
 
 Ryzen 7 4800H, 16 mantıksal CPU, 31 GiB RAM, NVMe SSD, Linux 7.0.0-44-generic ve Git 2.43.0 kullanıldı. Geçmiş veri kümesinde toplam 10 repo, doğrusal bir geçmişte 100.000 commit ve bir tracked dosya vardı. [Geçmiş ölçümü](../scripts/benchmark.ts) · [Arayüz ölçümü](../scripts/ui-test.mjs)
 
@@ -64,7 +80,7 @@ Ryzen 7 4800H, 16 mantıksal CPU, 31 GiB RAM, NVMe SSD, Linux 7.0.0-44-generic v
 
 Gerçek masaüstünde yüksek kontrast ve bir kademe büyütmeyle klavyeden geçmiş açıldı. Commit düğmesi ve parent bilgisi erişilebilirlik ağacında doğrulandı. Tarayıcı testinde hareket azaltma tercihi ve dar Türkçe panel kullanıldı. Orca 46.1 ayrı bir X11 ekranı ve AT-SPI oturumunda gerçek Git Orchestrator panelini okudu. Seslendirme kaydında staging düğmesinin adı ve klavyeyle seçilen commit'in düğme rolü bulundu. İnsanla ekran okuyucu deneyimi, kapsamlı platform erişilebilirliği ve yoğun birleşmeli çok dosyalı geçmişlerin kullanım ölçümü açık. [Orca kontrolü](../scripts/test-orca.sh) · [Masaüstü testi](../scripts/desktop-test.mjs) · [Tarayıcı testi](../scripts/ui-test.mjs)
 
-## Bölüm 27 kabul durumu
+### Bölüm 27 kabul durumu
 
 | Kapı | Bu teslimdeki durum |
 | --- | --- |
@@ -85,4 +101,4 @@ Repo kökünde `npm ci`, `npm test`, `npm run package` ve `npm run benchmark` ç
 
 Kurulu Linux VS Code ile `GO_HOST_UI=1 npm run test:host` gerçek masaüstü testlerini açar. Ekransız Linux’ta Xvfb kullanılır. Başka bir sürüm için `GO_VSCODE_BIN` yürütücü yolunu veya `GO_VSCODE_VERSION` sürümünü seçer. `npm run test:ui` tarayıcı testlerini çalıştırır. Linux’ta Orca, Xvfb ve D-Bus kuruluysa `bash scripts/test-orca.sh` ayrı bir ekran ve profil kullanarak commit ve komut adlarının seslendirme kaydına ulaştığını denetler. Uzak test için Docker, OpenSSH, kurulu VS Code ve Microsoft Remote SSH/Dev Containers uzantılarını içeren ayrı bir dizin gerekir. `GO_REMOTE_PLUGINS=<dizin> GO_TEST_DISCONNECT=1 npm run test:remote` yalnız komutun oluşturduğu konteyneri duraklatıp yeniden başlatır.
 
-Bu teslimin makine özeti, test çıktıları ve seçilmiş ekran görüntüleri yerel olarak `artifacts/qa/` altında bulunur. [Kullanıcı kılavuzu](user-guide.md) · [Sürüm değişiklikleri](../CHANGELOG.md)
+İlk önizlemenin makine özeti, test çıktıları ve seçilmiş ekran görüntüleri yerel olarak `artifacts/qa/` altında bulunur. [Kullanıcı kılavuzu](user-guide.md) · [Sürüm değişiklikleri](../CHANGELOG.md)

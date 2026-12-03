@@ -2,7 +2,7 @@ import * as v from 'vscode';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { randomUUID, randomBytes } from 'node:crypto';
-import { Git, resolveBinary, lossless, redact, display } from './git';
+import { Git, resolveBinary, lossless, redact, display, resolveCommit } from './git';
 import { identify, discover, snapshot, selected, type Repo, type Snapshot } from './repository';
 import { Journal } from './journal';
 import { Recovery } from './recovery';
@@ -10,6 +10,7 @@ import { Engine, describeStep, createRepo } from './engine';
 import { prepare, type Plan } from './planner';
 import { actions, groups, type Action } from './actions';
 import { History } from './history';
+import { commitDetail, introducedCommits, historicalFile } from './commit-detail';
 import { parameters, pick, many, input, destination, Dismissed } from './dialogs';
 import { parseRequest, type Request } from './protocol';
 import { Documents, inspect } from './inspector';
@@ -24,18 +25,17 @@ const folderPaths = () =>
     .map((f) => f.uri.fsPath) ?? [];
 const local = (ctx: v.ExtensionContext) => ctx.storageUri?.fsPath ?? ctx.globalStorageUri.fsPath;
 type Pref = Preference;
-type Node = { repo?: Repo; group?: string };
-class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
-  private changed = new v.EventEmitter<Node | undefined>();
-  onDidChangeTreeData = this.changed.event;
+type CommandTarget = { repo?: { id: string } };
+const viewId = 'gitOrchestrator.repositories';
+class Workbench implements v.WebviewViewProvider, v.Disposable {
   readonly repos = new Map<string, Repo>();
   readonly states = new Map<string, Snapshot>();
   private errors = new Map<string, string>();
   private inFlight = new Map<string, Promise<Snapshot>>();
   private epoch = 0;
   private selectedId = '';
-  private panel?: v.WebviewPanel;
-  private historyAbort?: AbortController;
+  private view?: v.WebviewView;
+  private reads = new Map<string, AbortController>();
   private readonly session = randomUUID();
   private revision = 0;
   private discovery = 0;
@@ -62,7 +62,6 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
   constructor(private ctx: v.ExtensionContext) {
     this.prefs = ctx.workspaceState.get('prefs.v1', {});
     this.journal = new Journal(local(ctx), () => {
-      this.changed.fire(undefined);
       this.sendState();
     });
     this.docs = new Documents(ctx);
@@ -223,7 +222,6 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
     for (const repo of repos) this.register(repo);
     if (!this.repos.has(this.selectedId)) this.selectedId = repos[0]?.id ?? '';
     await Promise.all(repos.map((r) => this.refresh(r).catch(() => {})));
-    this.changed.fire(undefined);
     this.sendState();
   }
   private register(repo: Repo) {
@@ -286,40 +284,11 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
         throw e;
       } finally {
         this.inFlight.delete(repo.id);
-        this.changed.fire(undefined);
         this.sendState();
       }
     })();
     this.inFlight.set(repo.id, promise);
     return promise;
-  }
-  getChildren(node?: Node): Node[] {
-    if (!v.workspace.isTrusted) return [];
-    const repos = [...this.repos.values()].sort(
-      (a, b) =>
-        Number(!!this.prefs[b.id]?.pin) - Number(!!this.prefs[a.id]?.pin) || a.root.localeCompare(b.root),
-    );
-    if (node?.repo) return [];
-    if (node?.group !== undefined)
-      return repos.filter((r) => this.prefs[r.id]?.group === node.group).map((repo) => ({ repo }));
-    const names = [...new Set(repos.map((r) => this.prefs[r.id]?.group).filter((s): s is string => !!s))];
-    return [
-      ...names.map((group) => ({ group })),
-      ...repos.filter((r) => !this.prefs[r.id]?.group).map((repo) => ({ repo })),
-    ];
-  }
-  getTreeItem(n: Node) {
-    if (!n.repo) return new v.TreeItem(n.group!, v.TreeItemCollapsibleState.Expanded);
-    const r = n.repo,
-      s = this.states.get(r.id),
-      item = new v.TreeItem((this.prefs[r.id]?.pin ? '★ ' : '') + path.basename(r.root));
-    item.contextValue = 'repository';
-    item.id = r.id;
-    item.iconPath = new v.ThemeIcon('repo');
-    item.tooltip = r.host + '\n' + r.root;
-    item.description = this.errors.get(r.id) ?? [s?.branch ?? 'HEAD', s?.files.length ?? '…'].join(' · ');
-    item.command = { command: 'gitOrchestrator.open', title: this.t('repos'), arguments: [n] };
-    return item;
   }
   private pref(repo: Repo, data: Pref) {
     this.prefs[repo.id] = { ...this.prefs[repo.id], ...data };
@@ -374,9 +343,9 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
     );
   }
   private sendState(requestId?: string) {
-    if (!this.panel) return;
+    if (!this.view) return;
     const s = this.states.get(this.selectedId);
-    void this.panel.webview.postMessage({
+    void this.view.webview.postMessage({
       type: 'state',
       session: this.session,
       requestId,
@@ -389,59 +358,68 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
       repos: this.summaries(),
       files: this.files(s),
       total: s?.files.length ?? 0,
-      refs: s?.refs.slice(0, 500) ?? [],
-      refTotal: s?.refs.length ?? 0,
+      fileTotals: {
+        staged: s?.files.filter((f) => f.staged && !f.conflict).length ?? 0,
+        working: s?.files.filter((f) => !f.conflict && (f.unstaged || f.untracked)).length ?? 0,
+        conflict: s?.files.filter((f) => f.conflict).length ?? 0,
+      },
       draft: this.prefs[this.selectedId]?.draft ?? '',
-      tab: this.prefs[this.selectedId]?.tab,
       jobs: this.journal.entries.slice(-80).reverse(),
       edit: this.edit?.payload,
     });
   }
-  open(repo?: Repo) {
+  async open(repo?: Repo) {
     if (repo && this.repos.has(repo.id)) {
       this.selectedId = repo.id;
       void this.ctx.workspaceState.update('selected.v1', repo.id);
     }
-    if (!this.panel) {
-      const dir = v.Uri.joinPath(this.ctx.extensionUri, 'dist');
-      this.panel = v.window.createWebviewPanel(
-        'gitOrchestrator.workbench',
-        'Git Orchestrator',
-        v.ViewColumn.Active,
-        { enableScripts: true, localResourceRoots: [dir], retainContextWhenHidden: true },
-      );
-      const panel = this.panel,
-        web = panel.webview,
-        nonce = randomBytes(18).toString('base64');
-      const resource = (name: string) => web.asWebviewUri(v.Uri.joinPath(dir, name)).toString();
-      web.html =
-        '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src ' +
-        web.cspSource +
-        "; script-src 'nonce-" +
-        nonce +
-        '\';"><link rel="stylesheet" href="' +
-        resource('webview.css') +
-        '"><title>Git Orchestrator</title></head><body><div id="root"></div><script nonce="' +
-        nonce +
-        '" src="' +
-        resource('webview.js') +
-        '"></script></body></html>';
-      panel.onDidDispose(() => {
-        this.edit?.done(undefined);
-        this.edit = undefined;
-        this.panel = undefined;
-        this.historyAbort?.abort();
-        this.requests.clear();
-      });
-      web.onDidReceiveMessage(
-        (x) =>
-          void this.handle(x)
-            .catch((e) => this.failure(e))
-            .finally(() => {
-              if (x?.type === 'act') void web.postMessage({ type: 'done', requestId: x.id });
-            }),
-      );
-    } else this.panel.reveal(undefined, true);
+    await v.commands.executeCommand(viewId + '.focus');
+    this.sendState();
+  }
+  private stopReads() {
+    for (const read of this.reads.values()) read.abort();
+    this.reads.clear();
+  }
+  resolveWebviewView(view: v.WebviewView) {
+    this.view = view;
+    const dir = v.Uri.joinPath(this.ctx.extensionUri, 'dist');
+    const web = view.webview;
+    web.options = { enableScripts: true, localResourceRoots: [dir] };
+    const nonce = randomBytes(18).toString('base64');
+    const resource = (name: string) => web.asWebviewUri(v.Uri.joinPath(dir, name)).toString();
+    web.html =
+      '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src ' +
+      web.cspSource +
+      '; font-src ' +
+      web.cspSource +
+      "; script-src 'nonce-" +
+      nonce +
+      '\';"><link rel="stylesheet" href="' +
+      resource('webview.css') +
+      '"><title>Git Orchestrator</title></head><body><div id="root"></div><script nonce="' +
+      nonce +
+      '" src="' +
+      resource('webview.js') +
+      '"></script></body></html>';
+    view.onDidChangeVisibility(() => {
+      if (view.visible) this.sendState();
+    });
+    view.onDidDispose(() => {
+      if (this.view !== view) return;
+      this.edit?.done(undefined);
+      this.edit = undefined;
+      this.view = undefined;
+      this.stopReads();
+      this.requests.clear();
+    });
+    web.onDidReceiveMessage(
+      (x) =>
+        void this.handle(x)
+          .catch((e) => this.failure(e))
+          .finally(() => {
+            if (x?.type === 'act') void web.postMessage({ type: 'done', requestId: x.id });
+          }),
+    );
     this.sendState();
   }
   private async editDialog(
@@ -449,7 +427,7 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
     signal?: AbortSignal,
   ): Promise<Request | undefined> {
     if (this.edit) throw new Error('EDITOR_BUSY');
-    this.open();
+    await this.open();
     const id = randomUUID(),
       payload = { id, ...data };
     return new Promise((resolve) => {
@@ -480,7 +458,7 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
     this.requests.add(m.id);
     if (this.requests.size > 512) this.requests.delete(this.requests.values().next().value!);
     if (m.type === 'ping') {
-      await this.panel?.webview.postMessage({
+      await this.view?.webview.postMessage({
         type: 'pong',
         requestId: m.id,
         repo: this.selectedId,
@@ -502,7 +480,7 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
     }
     if (m.type === 'select') {
       if (!this.repos.has(m.repo!)) throw new Error('WRONG_TARGET');
-      this.historyAbort?.abort();
+      this.stopReads();
       this.selectedId = m.repo!;
       void this.ctx.workspaceState.update('selected.v1', m.repo);
       this.sendState(m.id);
@@ -513,7 +491,6 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
       const target = this.repos.get(m.repo!);
       if (!target) throw new Error('WRONG_TARGET');
       await this.pref(target, m.type === 'draft' ? { draft: m.text } : { tab: m.text });
-      if (target.id === this.selectedId) this.sendState(m.id);
       return;
     }
     if (m.type === 'act' && m.action === 'refresh') {
@@ -523,7 +500,10 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
     const repo = this.repos.get(m.repo!),
       s = this.states.get(m.repo!);
     const stale = (s?.id ?? '') !== m.snapshot || (s?.generation ?? 0) !== m.generation;
-    if ((m.type === 'files' || m.type === 'history') && (m.repo !== this.selectedId || stale)) {
+    if (
+      ['files', 'history', 'commitDetail', 'combined', 'merged'].includes(m.type) &&
+      (m.repo !== this.selectedId || stale)
+    ) {
       this.sendState(m.id);
       return;
     }
@@ -543,7 +523,7 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
     }
     if (!repo || !s) throw new Error('WRONG_TARGET');
     const reply = (type: string, value: object) =>
-      this.panel?.webview.postMessage({
+      this.view?.webview.postMessage({
         type,
         requestId: m.id,
         repo: repo.id,
@@ -555,15 +535,49 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
       await reply('files', { files: this.files(s, m.offset), offset: m.offset });
       return;
     }
-    if (m.type === 'history') {
-      this.historyAbort?.abort();
+    if (m.type === 'history' || m.type === 'commitDetail' || m.type === 'combined' || m.type === 'merged') {
+      const channel = m.type;
+      this.reads.get(channel)?.abort();
       const ctrl = new AbortController();
-      this.historyAbort = ctrl;
+      this.reads.set(channel, ctrl);
       try {
-        const rows = await this.history.page(s, { ...m.query, offset: m.offset }, ctrl.signal);
-        if (!ctrl.signal.aborted) await reply('history', { rows, offset: m.offset });
+        const result =
+          channel === 'history'
+            ? {
+                rows: await this.history.page(s, { ...m.query, offset: m.offset }, ctrl.signal),
+                offset: m.offset,
+              }
+            : channel === 'combined'
+              ? {
+                  text: await this.git.text(
+                    repo.root,
+                    [
+                      'show',
+                      '--cc',
+                      '--format=',
+                      '--no-color',
+                      '--no-notes',
+                      '--no-show-signature',
+                      '--no-ext-diff',
+                      '--no-textconv',
+                      '--patch',
+                      m.ref!,
+                      '--',
+                    ],
+                    { signal: ctrl.signal, limit: 4 * 1024 * 1024 },
+                  ),
+                }
+              : channel === 'merged'
+                ? {
+                    rows: await introducedCommits(this.git, s, m.ref!, m.offset ?? 0, ctrl.signal),
+                    offset: m.offset,
+                  }
+                : { detail: await commitDetail(this.git, s, m.ref!, m.parent, ctrl.signal) };
+        if (!ctrl.signal.aborted) await reply(channel, result);
       } catch (e) {
         if (!ctrl.signal.aborted) await reply('readError', { message: this.errorText(e) });
+      } finally {
+        if (this.reads.get(channel) === ctrl) this.reads.delete(channel);
       }
       return;
     }
@@ -584,7 +598,7 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
     if (e instanceof Dismissed) return;
     const msg = this.errorText(e);
     void v.window.showErrorMessage(msg);
-    void this.panel?.webview.postMessage({ type: 'error', message: msg });
+    void this.view?.webview.postMessage({ type: 'error', message: msg });
   }
   private async review(plan: Plan) {
     const a = plan.action;
@@ -636,9 +650,10 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
       s,
       a,
       this.t,
-      this.prefs[s.repo.id]?.draft ?? '',
+      m.text ?? this.prefs[s.repo.id]?.draft ?? '',
       m.selection,
       m.ref,
+      m.text !== undefined,
     );
     if (
       p.ids?.length &&
@@ -710,8 +725,10 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
       ['commit', 'commitPush', 'amend'].includes(a) &&
       (e.verified || (e.after && e.after !== e.before)) &&
       this.prefs[s.repo.id]?.draft === p.message
-    )
+    ) {
       await this.pref(s.repo, { draft: '' });
+      await this.view?.webview.postMessage({ type: 'draftCleared', repo: s.repo.id, previous: p.message });
+    }
     await this.inFlight.get(s.repo.id)?.catch(() => {});
     await this.refresh(s.repo);
     if (a === 'fetch' && e.verified) this.fetchPaused.delete(s.repo.id);
@@ -752,7 +769,6 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
           ? { pin: !this.prefs[r.id]?.pin }
           : { group: await input(this.t('group'), this.prefs[r.id]?.group ?? '', true) },
       );
-      this.changed.fire(undefined);
       this.sendState();
       return;
     }
@@ -781,17 +797,37 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
       );
       return;
     }
-    if (a === 'allRefs') {
-      const ref = await pick(
-        this.t('refs'),
-        s.refs.map((f) => ({ label: f.name, description: f.type, detail: f.oid })),
+    if (a === 'detail' || a === 'allRefs') {
+      const ref =
+        a === 'allRefs'
+          ? (
+              await pick(
+                this.t('refs'),
+                s.refs.map((f) => ({ label: f.name, description: f.type, detail: f.oid })),
+              )
+            ).label
+          : (m.ref ?? 'HEAD');
+      const oid = await resolveCommit(this.git, r.root, ref);
+      await this.view?.webview.postMessage({ type: 'inspectCommit', repo: r.id, snapshot: s.id, oid });
+      return;
+    }
+    if (a === 'copyOid') {
+      await v.env.clipboard.writeText(await resolveCommit(this.git, r.root, m.ref!));
+      return;
+    }
+    if (a === 'historyDiff') {
+      const { file, versions, parent } = await historicalFile(this.git, s, m.ref!, m.parent, m.selection![0]);
+      await this.docs.diff(
+        versions,
+        file.label,
+        (parent?.slice(0, 9) ?? '∅') + ' → ' + m.ref!.slice(0, 9),
+        this.t('binary'),
       );
-      await inspect(this.git, s, this.docs, 'detail', this.t, { version: this.version, ref: ref.label });
       return;
     }
     if (a === 'fileHistory') {
       const [f] = selected(s, m.selection ?? []);
-      await this.panel?.webview.postMessage({
+      await this.view?.webview.postMessage({
         type: 'fileHistory',
         repo: r.id,
         snapshot: s.id,
@@ -819,7 +855,7 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
       },
     );
   }
-  private async target(n?: Node) {
+  private async target(n?: CommandTarget) {
     if (n?.repo && this.repos.has(n.repo.id)) return this.repos.get(n.repo.id)!;
     const repos = [...this.repos.values()];
     if (!repos.length) throw new Error('NO_REPOSITORY');
@@ -831,10 +867,10 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
       )
     ).repo;
   }
-  async command(a: string, node?: Node) {
+  async command(a: string, node?: CommandTarget) {
     if (a === 'open') {
       if (v.workspace.isTrusted) await this.ready();
-      this.open(node?.repo ? this.repos.get(node.repo.id) : undefined);
+      await this.open(node?.repo ? this.repos.get(node.repo.id) : undefined);
       return;
     }
     await this.ready();
@@ -852,7 +888,7 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
         })) ?? [];
       if (uri) {
         this.guardUrl(uri);
-        this.open(await this.addRoot(uri.fsPath, true));
+        await this.open(await this.addRoot(uri.fsPath, true));
       }
       return;
     }
@@ -910,7 +946,7 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
             )) === this.t('execute'),
           cred?.env,
         );
-        if (r) this.open(await this.addRoot(r.root, true));
+        if (r) await this.open(await this.addRoot(r.root, true));
       } finally {
         cred?.close();
       }
@@ -959,7 +995,7 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
           await this.refresh(p.s.repo);
         }),
       );
-      this.open();
+      await this.open();
       return;
     }
     const repo = await this.target(node);
@@ -967,7 +1003,9 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
   }
   setup() {
     this.disposables.push(
-      v.window.registerTreeDataProvider('gitOrchestrator.repositories', this),
+      v.window.registerWebviewViewProvider(viewId, this, {
+        webviewOptions: { retainContextWhenHidden: true },
+      }),
       v.workspace.onDidGrantWorkspaceTrust(() => void this.ready().catch((e) => this.failure(e))),
       v.workspace.onDidChangeWorkspaceFolders(() => {
         if (v.workspace.isTrusted) void this.command('refresh').catch((e) => this.failure(e));
@@ -1008,12 +1046,13 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
       'clear',
     ])
       this.disposables.push(
-        v.commands.registerCommand('gitOrchestrator.' + a, (n?: Node) =>
+        v.commands.registerCommand('gitOrchestrator.' + a, (n?: CommandTarget) =>
           this.command(a, n).catch((e) => this.failure(e)),
         ),
       );
     if (v.workspace.isTrusted) void this.ready().catch((e) => this.failure(e));
     return {
+      sidebarVisible: () => this.view?.visible === true,
       repositories: async () => {
         await this.ready();
         return this.summaries();
@@ -1030,12 +1069,10 @@ class Workbench implements v.TreeDataProvider<Node>, v.Disposable {
   dispose() {
     clearInterval(this.autoFetch);
     this.engine?.dispose();
-    this.panel?.dispose();
-    this.historyAbort?.abort();
+    this.stopReads();
     for (const d of this.disposables) d.dispose();
     for (const w of this.watchers.values()) w.dispose();
     for (const t of this.timers.values()) clearTimeout(t);
-    this.changed.dispose();
   }
 }
 export function activate(ctx: v.ExtensionContext) {

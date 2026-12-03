@@ -51,13 +51,15 @@ export class History {
       if (q[prop]) args.push(flag + token(q[prop]!));
     if (q.path) args.push('--follow');
     if (q.ref) args.push(await resolveCommit(this.g, s.repo.root, q.ref));
-    else args.push('--all', ...(s.head ? [s.head] : []));
+    else args.push('--branches', '--remotes', '--tags', ...(s.head ? [s.head] : []));
     args.push('--');
     if (q.path) args.push(q.path);
     const parts = fields(await this.g.bytes(s.repo.root, args, { signal })).map((b) => b.toString()),
       rows: Commit[] = [];
     const labels = new Map<string, string[]>();
+    if (s.head) labels.set(s.head, ['HEAD']);
     for (const ref of s.refs) {
+      if (!/^refs\/(heads|remotes|tags)\//.test(ref.name)) continue;
       const id = ref.peeled || ref.oid;
       const list = labels.get(id) ?? [];
       list.push(ref.name);

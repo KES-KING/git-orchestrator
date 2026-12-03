@@ -1,77 +1,49 @@
+@import '@vscode/codicons/dist/codicon.css';
+:root {
+  --bg: var(--vscode-sideBar-background, #181818);
+  --text: var(--vscode-sideBar-foreground, var(--vscode-foreground, #ccc));
+  --muted: var(--vscode-descriptionForeground, #9e9e9e);
+  --line: var(--vscode-sideBarSectionHeader-border, var(--vscode-panel-border, #333));
+  --selected: var(--vscode-list-inactiveSelectionBackground, #37373d);
+  --focus: var(--vscode-focusBorder, #007acc);
+  --hover: var(--vscode-list-hoverBackground, #2a2d2e);
+  --primary: var(--vscode-button-background, #0078d4);
+  --on-primary: var(--vscode-button-foreground, white);
+  --mono: var(--vscode-editor-font-family, ui-monospace, monospace);
+}
 * {
   box-sizing: border-box;
 }
-body {
+[hidden] {
+  display: none !important;
+}
+html,
+body,
+#root {
+  height: 100%;
   margin: 0;
-  color: var(--vscode-foreground, #d6d8db);
-  background: var(--vscode-editor-background, #202126);
-  font: var(--vscode-font-size, 14px)/1.5 var(--vscode-font-family, system-ui);
-  color-scheme: light dark;
+  min-width: 0;
 }
-main {
-  max-width: 1320px;
-  margin: auto;
-  padding: 22px clamp(12px, 3vw, 44px) 44px;
+body {
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: var(--vscode-font-size, 13px)/1.4 var(--vscode-font-family, system-ui, sans-serif);
 }
-header,
-.section-title,
-.toolbar,
-.tools,
-.pager,
-nav,
-.repo > div,
-.file,
-.refs li {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  flex-wrap: wrap;
+body.vscode-light,
+body.vscode-high-contrast-light {
+  color-scheme: light;
 }
-header,
-.section-title {
-  justify-content: space-between;
+body.vscode-dark,
+body.vscode-high-contrast {
+  color-scheme: dark;
 }
 h1,
 h2,
 h3,
-p {
-  margin: 0.35em 0;
-}
-h1 {
-  font-size: 1.6rem;
-  letter-spacing: -0.03em;
-}
-h2 {
-  font-size: 1.35rem;
-}
-h3 {
-  font-size: 1rem;
-}
-h3 span,
-.meta,
-small,
-.path,
-.context,
-.metric,
-.repo p {
-  color: var(--vscode-descriptionForeground, #aeb4bc);
-}
-.context span {
-  padding: 0 0.3em;
-}
-.meta,
-.path,
-.context,
-li,
-summary,
-code {
-  overflow-wrap: anywhere;
-}
-nav {
-  gap: 0.25em;
-  padding: 0.7em 0 0;
-  margin: 0.6em 0 1.2em;
-  border-bottom: 1px solid var(--vscode-panel-border, #60646a);
+p,
+dl {
+  margin: 0;
 }
 button,
 input,
@@ -79,267 +51,707 @@ select,
 textarea {
   font: inherit;
   color: inherit;
-  max-width: 100%;
-}
-button,
-select {
-  cursor: pointer;
 }
 button {
-  border: 1px solid var(--vscode-button-border, transparent);
-  border-radius: 3px;
-  background: var(--vscode-button-secondaryBackground, #454951);
-  color: var(--vscode-button-secondaryForeground, inherit);
-  padding: 0.27em 0.68em;
-}
-button:hover {
-  background: var(--vscode-button-secondaryHoverBackground, #545963);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  text-align: start;
+  padding: 0;
 }
 button:disabled {
-  opacity: 0.55;
   cursor: default;
-}
-nav button {
-  background: none;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  padding: 0.55em 0.75em;
-}
-nav button[aria-current] {
-  border-bottom-color: var(--vscode-focusBorder, #ed8159);
-  font-weight: 650;
+  opacity: 0.55;
 }
 button:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible,
 summary:focus-visible,
-[tabindex]:focus-visible {
-  outline: 2px solid var(--vscode-focusBorder, #64a6ff);
-  outline-offset: 2px;
+[tabindex]:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
 }
-.toolbar,
-.tools,
-.pager,
-.filters,
-.meta {
-  margin: 0.7em 0;
-}
-.tools {
-  gap: 0.35em;
-}
-.repo-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: 0.7em;
-}
-.repo,
-section,
-.job,
-aside,
-.diagnosis {
-  padding: 0.8em 1em;
-  border: 1px solid var(--vscode-panel-border, #595e68);
-  border-radius: 4px;
-  min-width: 0;
-}
-.repo.selected {
-  border-inline-start: 3px solid var(--vscode-focusBorder, #e68b59);
-}
-.repo-link,
-.path-link,
-.refs button {
-  background: transparent;
-  color: var(--vscode-textLink-foreground, #8cbcff);
-  padding: 0.12em 0;
-  overflow-wrap: anywhere;
-  text-align: start;
-}
-.repo-link {
-  font-weight: 650;
-  font-size: 1.08em;
-}
-.branch,
-code {
-  font-family: var(--vscode-editor-font-family, monospace);
-}
-.branch {
-  font-size: 0.92em;
-}
-.metric {
-  display: inline-block;
-  margin-inline-end: 0.8em;
-}
-.metric b {
-  color: var(--vscode-foreground);
+button:hover:not(:disabled) {
+  background-color: var(--hover);
 }
 input,
 select,
 textarea {
-  background: var(--vscode-input-background, #34363d);
-  color: var(--vscode-input-foreground, inherit);
-  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #666));
-  padding: 0.35em 0.5em;
+  background: var(--vscode-input-background, #313131);
+  color: var(--vscode-input-foreground, var(--text));
+  border: 1px solid var(--vscode-input-border, var(--line));
+  border-radius: 2px;
+  padding: 4px 6px;
+  min-width: 0;
+}
+code {
+  font-family: var(--mono);
+}
+.sidebar code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+small {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sidebar {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(128px, 18fr) minmax(0, 50fr) minmax(212px, 32fr);
+}
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-inline-end: 1px solid var(--line);
+}
+.pane:last-child {
+  border-inline-end: 0;
+}
+.pane-header,
+.dialog-head,
+.inspector header {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+}
+.pane-header {
+  height: 32px;
+  flex: none;
+  padding: 0 6px 0 3px;
+  background: var(--vscode-sideBarSectionHeader-background, transparent);
+}
+.pane-header h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 1em;
+  font-weight: 600;
+}
+.pane-header h2 button,
+.file-group h3 button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 26px;
+  white-space: nowrap;
+  overflow: hidden;
+  font-weight: 600;
+}
+.pane-header h2 small {
+  font-size: 0.86em;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pane-header h2 small::before {
+  content: '(';
+}
+.pane-header h2 small::after {
+  content: ')';
+}
+.actions,
+.row-actions,
+.tools,
+footer {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.icon-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  width: 23px;
+  height: 23px;
+  flex: none;
   border-radius: 3px;
 }
-textarea,
-.block {
-  display: block;
-  width: 100%;
+.icon-button:hover {
+  background: var(--vscode-toolbar-hoverBackground, var(--hover));
 }
-textarea {
-  resize: vertical;
-}
-.filters {
-  display: flex;
-  align-items: end;
-  gap: 0.5em;
-  flex-wrap: wrap;
-}
-.filters label {
-  display: grid;
-  gap: 0.2em;
-  max-width: 15em;
-  flex: 1 1 8em;
-}
-.filters input {
+.pane-body {
+  flex: 1;
+  min-height: 0;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.repo-list,
+.files-scroll,
+.graph-list,
+.inspector {
+  overflow: auto;
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--vscode-scrollbarSlider-background, #545454) transparent;
+}
+.repo-list {
+  padding: 4px 0;
+}
+.repo-row {
   width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  min-height: 39px;
 }
-.block {
-  margin-top: 1.1em;
+.repo-row > .codicon {
+  color: var(--muted);
 }
-.file {
-  padding: 0.3em 0;
-  border-top: 1px solid var(--vscode-panel-border, #555);
+.repo-copy {
+  flex: 1;
+  min-width: 0;
 }
-.file .tools {
-  margin: 0 0 0 auto;
-}
-.file .path-link {
-  min-width: 5em;
-}
-.section-title select {
-  max-width: min(100%, 24em);
-}
-section,
-.job,
-aside {
-  margin: 0.6em 0;
-}
-.refs,
-.job ol {
-  padding-inline-start: 1.25em;
-}
-.refs li {
-  border-bottom: 1px solid var(--vscode-panel-border, #555);
-  padding: 0.3em 0;
-}
-.job small,
-.commit small {
+.repo-copy strong,
+.repo-copy small,
+.commit-copy .byline,
+.file-link span:not(.codicon),
+.file-link small,
+.detail-link span:not(.codicon) {
   display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.job summary {
-  cursor: pointer;
+.repo-copy strong,
+.subject-line strong,
+.inspector strong {
+  font-weight: 600;
 }
-.notice,
-aside {
-  border-inline-start: 3px solid var(--vscode-editorWarning-foreground, #f4b95e);
-  padding: 0.45em 0.7em;
+.repo-copy small {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.repo-copy small .codicon,
+.ref-tip .codicon {
+  font-size: 12px;
+}
+.repo-count {
+  font: 0.9em var(--mono);
+}
+.clean {
+  color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
+}
+.dirty {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+}
+.selected {
+  background: var(--selected);
+  color: var(--vscode-list-inactiveSelectionForeground, var(--text));
+}
+.selected:focus {
+  background: var(--vscode-list-activeSelectionBackground, var(--selected));
+  color: var(--vscode-list-activeSelectionForeground, var(--text));
+}
+.repo-filter {
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+}
+.repo-filter input {
+  flex: 1;
+}
+.repo-filter select {
+  max-width: 41%;
 }
 .graph-list {
-  max-height: min(65vh, 660px);
-  overflow: auto;
+  flex: 1;
 }
-.commit {
+.commit-row {
   display: flex;
-  gap: 0.55em;
-  height: 64px;
+  gap: 4px;
   align-items: center;
-  border-bottom: 1px solid var(--vscode-panel-border, #555);
+  width: 100%;
+  height: 42px;
+  padding: 0 8px 0 4px;
 }
-.commit > div {
+.commit-copy {
+  flex: 1;
   min-width: 0;
 }
-.commit button,
-.commit small {
+.subject-line,
+.byline {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.subject-line strong,
+.ref-tip,
+.head-ref {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 100%;
-  line-height: 1.2;
 }
-.commit svg {
-  flex-shrink: 0;
-  stroke: var(--vscode-charts-blue, #62a5e7);
+.subject-line strong {
+  min-width: 2em;
+}
+.ref-tip,
+.head-ref {
+  flex: 0 0 auto;
+  max-width: 31%;
+  padding: 0 3px;
+  font-size: 0.82em;
+  line-height: 1.35;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.ref-tip.local {
+  color: var(--vscode-gitDecoration-untrackedResourceForeground, #83c49c);
+}
+.ref-tip.tag {
+  color: var(--vscode-charts-yellow, #d8b364);
+}
+.ref-tip.remote,
+.head-ref {
+  color: var(--muted);
+}
+.byline {
+  color: var(--muted);
+  font-size: 0.88em;
+}
+.byline code {
+  margin-inline-start: 4px;
+}
+.lanes {
+  flex: none;
+  overflow: visible;
+}
+.lanes path {
   fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
 }
-.commit circle {
-  fill: var(--vscode-editor-background, #202126);
-  stroke-width: 2;
+.lanes .boundary {
+  stroke-dasharray: 3 3;
 }
-.commit button {
-  display: inline-block;
-  vertical-align: middle;
+.ink-0 {
+  color: var(--vscode-scmGraph-historyItemRefColor, var(--vscode-charts-blue, #539bf5));
+}
+.ink-1 {
+  color: var(--vscode-charts-purple, #bc8cff);
+}
+.ink-2 {
+  color: var(--vscode-charts-green, #69b795);
+}
+.ink-3 {
+  color: var(--vscode-charts-orange, #e5a060);
+}
+.ink-4 {
+  color: var(--vscode-charts-yellow, #e9ca69);
+}
+.ink-5 {
+  color: var(--vscode-charts-red, #ea7879);
+}
+.node {
+  fill: currentColor;
+}
+.merge-core {
+  fill: var(--bg);
 }
 .spacer {
   display: block;
 }
-.pager {
-  justify-content: flex-end;
+.inspector {
+  flex: 0 1 auto;
+  max-height: 52%;
+  border-top: 1px solid var(--line);
+  padding: 0 9px 7px;
+  overflow-wrap: anywhere;
+}
+.inspector header {
+  gap: 5px;
+  padding: 3px 0;
+}
+.inspector header strong {
+  flex: 1;
+}
+.inspector dl {
+  display: grid;
+  grid-template-columns: minmax(60px, max-content) minmax(0, 1fr);
+  gap: 3px 9px;
+  padding: 6px 0;
+  font-size: 0.92em;
+}
+.inspector dt {
+  color: var(--muted);
+}
+.inspector dd {
+  margin: 0;
+}
+.oid {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}
+.oid code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.commit-body {
+  white-space: pre-wrap;
+  margin: 5px 0;
+}
+.choose-parent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 4px 0;
+}
+.detail-group {
+  padding: 3px 0;
+}
+.detail-group summary,
+.job summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.detail-link {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 23px;
+}
+.detail-link > span:not(.codicon) {
+  flex: 1;
+}
+.composer {
+  flex: none;
+  padding: 8px;
+  display: grid;
+  gap: 5px;
+}
+.composer textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 30px;
+  max-height: 16vh;
+}
+.commit-split {
+  display: flex;
+  height: 26px;
+  background: var(--primary);
+  color: var(--on-primary);
+  border-radius: 2px;
+}
+.primary,
+.commit-split .icon-button {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.commit-split > .primary {
+  flex: 1;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px 0 0 2px;
+}
+.commit-split > .menu-trigger {
+  height: 26px;
+  width: 28px;
+  border-inline-start: 1px solid color-mix(in srgb, var(--on-primary) 30%, transparent);
+}
+.primary:hover:not(:disabled),
+.commit-split .icon-button:hover {
+  background: var(--vscode-button-hoverBackground, #026ec1);
+}
+.file-group h3 {
+  font-size: 0.93em;
+  padding: 0 5px;
+}
+.file-group h3 small {
+  font-weight: 400;
+}
+.file {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 8px 0 16px;
+  min-height: 25px;
+}
+.file:hover,
+.file:focus-within {
+  background: var(--hover);
+}
+.file-link {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 25px;
+}
+.file-link small {
+  min-width: 0;
+}
+.file-link > .codicon {
+  color: var(--muted);
+  font-size: 14px;
+}
+.file-status {
+  font-size: 0.9em;
+  min-width: 1em;
+  text-align: center;
+}
+.status-M,
+.status-R {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+}
+.status-A,
+.status-\? {
+  color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
+}
+.status-D,
+.status-U {
+  color: var(--vscode-gitDecoration-conflictingResourceForeground, #e77777);
+}
+.row-actions {
+  width: 0;
+  opacity: 0;
+  overflow: hidden;
+}
+.file:hover .row-actions,
+.file:focus-within .row-actions,
+.file:has(:popover-open) .row-actions {
+  width: auto;
+  opacity: 1;
+  overflow: visible;
+}
+.popup-menu {
+  margin: 0;
+  position: fixed;
+  inset: auto;
+  max-width: calc(100vw - 6px);
+  max-height: calc(100vh - 6px);
+  padding: 4px;
+  border: 1px solid var(--vscode-menu-border, var(--line));
+  border-radius: 4px;
+  color: var(--vscode-menu-foreground, var(--text));
+  background: var(--vscode-menu-background, var(--bg));
+  box-shadow: 0 3px 9px #0004;
+}
+.popup-menu button {
+  display: block;
+  width: 100%;
+  padding: 3px 12px;
+  border-radius: 2px;
+}
+.popup-menu button:focus-visible {
+  background: var(--vscode-menu-selectionBackground, var(--selected));
+}
+.empty,
+.notice {
+  color: var(--muted);
+  padding: 6px 9px;
+  font-size: 0.94em;
+}
+.notice {
+  color: var(--vscode-editorWarning-foreground, var(--text));
+}
+.notice button {
+  margin-inline-start: 6px;
+}
+.operation,
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 8px;
+}
+.load-more,
+.filter-summary {
+  color: var(--vscode-textLink-foreground, #85b8ee);
+  padding: 4px 8px;
+}
+.filter-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: none;
 }
 dialog {
-  background: var(--vscode-editorWidget-background, #30343a);
+  background: var(--vscode-editorWidget-background, var(--bg));
   color: inherit;
-  border: 1px solid var(--vscode-focusBorder, #7396bd);
-  max-width: min(52em, 94vw);
-  width: 90%;
-  max-height: 86vh;
+  max-width: calc(100vw - 16px);
+  width: 30em;
+  max-height: 90vh;
+  overflow: auto;
+  border: 1px solid var(--vscode-widget-border, var(--line));
+  padding: 8px 10px;
+}
+.dialog-head h2,
+dialog h2 {
+  font-size: 1.05em;
+}
+.dialog-head {
+  padding: 0 0 5px;
 }
 dialog::backdrop {
-  background: #0008;
+  background: #0005;
+}
+.filters {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0;
+}
+.filters label {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+footer {
+  justify-content: end;
+}
+footer button,
+.tools button,
+dialog li button,
+.job button {
+  padding: 3px 6px;
+}
+.job,
+.diagnosis,
+dialog ol {
+  overflow-wrap: anywhere;
+}
+.job {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.job small {
+  display: block;
+}
+dialog textarea {
+  width: 100%;
 }
 dialog li {
-  margin: 0.4em 0;
+  margin: 4px 0;
 }
-dialog button,
-dialog select {
-  margin: 0.15em;
+@media (max-width: 759.98px) {
+  .workspace {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+  .pane {
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .pane-header {
+    height: 28px;
+  }
+  .repos {
+    flex: 0 1 auto;
+    max-height: 24%;
+    min-height: 29px;
+  }
+  .repo-list {
+    padding: 1px 0;
+  }
+  .repo-row {
+    min-height: 23px;
+    padding: 2px 9px;
+  }
+  .repo-copy {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .history {
+    flex: 1.18 1 0;
+    min-height: 96px;
+  }
+  .changes {
+    flex: 1 1 0;
+    min-height: 146px;
+  }
+  .pane.folded {
+    flex: 0 0 28px;
+    min-height: 28px;
+    max-height: 28px;
+  }
+  .composer {
+    padding: 6px 8px;
+  }
+  .composer textarea {
+    height: 32px;
+  }
 }
-.vscode-high-contrast button,
-.vscode-high-contrast-light button {
-  border: 1px solid currentColor;
-}
-@media (max-width: 550px) {
-  main {
-    padding: 12px;
+@media (forced-colors: active) {
+  .selected,
+  .commit-split,
+  .ref-tip,
+  .head-ref {
+    outline: 1px solid Highlight;
   }
-  .file .tools {
-    width: 100%;
-    margin: 0;
-  }
-  .section-title {
-    align-items: start;
-  }
-  .commit small {
-    font-size: 0.77em;
-  }
-  .commit {
-    gap: 0.25em;
-  }
-  nav {
-    gap: 0;
-  }
-  nav button {
-    padding: 0.4em;
-  }
-  .toolbar input {
-    width: 100%;
+  .lanes {
+    forced-color-adjust: none;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  * {
-    scroll-behavior: auto !important;
+.vscode-high-contrast .selected,
+.vscode-high-contrast-light .selected,
+.vscode-high-contrast .primary,
+.vscode-high-contrast-light .primary {
+  outline: 1px solid var(--vscode-contrastActiveBorder, var(--focus));
+  outline-offset: -1px;
+}
+
+.remote-host {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  padding: 3px 8px;
+  border-top: 1px solid var(--line);
+}
+
+.wide-oid {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.86em;
+}
+@media (min-width: 760px) {
+  .byline code {
+    display: none;
+  }
+}
+@media (max-width: 759.98px) {
+  .wide-oid,
+  .ref-tip.secondary {
+    display: none;
+  }
+  .ref-tip {
+    flex: 0 0 auto;
+    max-width: 45%;
+  }
+  .ref-tip .codicon {
+    display: none;
   }
 }

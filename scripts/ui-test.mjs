@@ -53,10 +53,24 @@ export async function runInstalledUI(options, sandbox, runTests) {
     await frame.getByRole('heading', { name: 'Changes', exact: true }).waitFor();
     await frame.getByRole('button', { name: 'readme.txt', exact: true }).waitFor();
     await frame.getByLabel('Commit message', { exact: true }).fill('worktree draft');
-    await frame.getByRole('button', { name: 'History', exact: true }).click();
-    await frame.getByRole('button', { name: 'Initial api', exact: true }).waitFor();
-    await frame.getByRole('button', { name: 'Changes', exact: true }).click();
+    await frame.getByRole('button', { name: 'web', exact: true }).click();
+    await frame.getByRole('button', { name: 'Initial web', exact: true }).waitFor();
+    assert.equal(await frame.getByLabel('Commit message', { exact: true }).inputValue(), '');
+    await frame.getByRole('button', { name: 'api', exact: true }).click();
+    await frame.getByRole('button', { name: 'Merge session authentication', exact: true }).click();
+    const details = frame.getByRole('complementary', { name: 'Commit details' });
+    await details.getByText('Commits brought by this merge', { exact: true }).waitFor();
+    await details.getByText('Add session validation', { exact: true }).waitFor();
     assert.equal(await frame.getByLabel('Commit message', { exact: true }).inputValue(), 'worktree draft');
+    await fs.writeFile(path.join(gate, 'reviewed'), '');
+    await waitFor(() => fs.stat(path.join(gate, 'tabs-ok')));
+    await details.getByLabel('Compare with parent').selectOption({ index: 1 });
+    await details.getByRole('button', { name: /src\/service.ts/ }).click();
+    await fs.writeFile(path.join(gate, 'historical'), '');
+    await waitFor(() => fs.stat(path.join(gate, 'historical-ok')));
+    await frame.getByRole('button', { name: 'readme.txt', exact: true }).click();
+    await fs.writeFile(path.join(gate, 'working'), '');
+    await waitFor(() => fs.stat(path.join(gate, 'working-ok')));
     await capture(page, 'installed-changes');
     console.log('INSTALLED_WEBVIEW_OK');
   } finally {
@@ -73,7 +87,7 @@ async function standalone() {
     id: i === 0 ? repo : i === 1 ? second : String(i).repeat(64),
     name: i === 0 ? 'control-plane' : i === 1 ? 'web-client' : 'library-' + i,
     path: '/workspace/' + (i === 0 ? 'control-plane' : i === 1 ? 'web-client' : 'library-' + i),
-    host: 'linux',
+    host: 'local@linux',
     kind: 'repository',
     branch: 'main',
     head: 'e'.repeat(40),
@@ -99,18 +113,20 @@ async function standalone() {
     repos,
     files: [{ id: file, label: 'src/app.ts', xy: '.M', sub: 'N...', unstaged: true }],
     total: 1,
-    refs: [],
-    refTotal: 0,
     draft: '',
     jobs: [],
   };
   const js = await fs.readFile('dist/webview.js'),
-    css = await fs.readFile('dist/webview.css');
+    css = await fs.readFile('dist/webview.css'),
+    font = await fs.readFile('dist/codicon.ttf');
   const server = createServer((req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (pathname === '/app.js') {
       res.writeHead(200, { 'content-type': 'text/javascript' });
       res.end(js);
+    } else if (pathname === '/codicon.ttf') {
+      res.writeHead(200, { 'content-type': 'font/ttf' });
+      res.end(font);
     } else if (pathname === '/style.css') {
       res.writeHead(200, { 'content-type': 'text/css' });
       res.end(css);
@@ -145,10 +161,19 @@ async function standalone() {
           oid: i.toString(16).padStart(40, '0'),
           parents: [(i + 1).toString(16).padStart(40, '0')],
           author: 'Fixture',
+          authorTime: '2026-01-01T10:00:00Z',
           time: '2026-01-01T10:00:00Z',
           refs: [],
           subject: 'Change ' + i,
         }));
+        let delayDetail = false,
+          held;
+        window.qaDelayDetail = () => {
+          delayDetail = true;
+        };
+        window.qaReleaseDetail = () => {
+          if (held) reply(held);
+        };
         window.acquireVsCodeApi = () => ({
           getState: () => state,
           setState: (x) => {
@@ -159,7 +184,38 @@ async function standalone() {
               model.repo = m.repo;
               model.draft = drafts[m.repo] ?? '';
             }
-            if (m.type === 'draft') drafts[model.repo] = m.text;
+            if (m.type === 'draft') {
+              drafts[m.repo] = m.text;
+              model.draft = m.text;
+            }
+            if (m.type === 'commitDetail') {
+              const row = rows.find((c) => c.oid === m.ref);
+              const detail = {
+                ...row,
+                message: 'Detail ' + row.subject,
+                email: 'dev@example.invalid',
+                committer: 'Fixture',
+                committerEmail: 'dev@example.invalid',
+                branches: [],
+                refs: [],
+                files: [],
+                parents: [],
+                boundary: false,
+              };
+              const response = {
+                type: 'commitDetail',
+                requestId: m.id,
+                repo: m.repo,
+                snapshot: m.snapshot,
+                generation: m.generation,
+                detail,
+              };
+              if (delayDetail) {
+                held = response;
+                delayDetail = false;
+              } else reply(response);
+              return;
+            }
             if (m.type === 'history') {
               reply({
                 type: 'history',
@@ -168,7 +224,11 @@ async function standalone() {
                 snapshot: m.snapshot,
                 generation: m.generation,
                 offset: m.offset,
-                rows: m.query.message ? rows.filter((r) => r.subject.includes(m.query.message)) : rows,
+                rows: m.offset
+                  ? []
+                  : m.query.message
+                    ? rows.filter((r) => r.subject.includes(m.query.message))
+                    : rows,
               });
               return;
             }
@@ -194,62 +254,85 @@ async function standalone() {
     assert.equal(await page.title(), 'Git Orchestrator');
     assert.equal(new URL(page.url()).origin, url);
     await page.getByRole('heading', { name: 'Repositories', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Search repositories' }).click();
     await page.getByRole('searchbox').fill('web-client');
-    assert.equal(await page.locator('article').count(), 1);
-    await page.getByRole('searchbox').fill('');
-    await capture(page, 'repositories');
+    assert.equal(await page.locator('.repo-row').count(), 1);
+    await page.getByRole('button', { name: 'Search repositories' }).click();
     await page.getByRole('button', { name: 'control-plane', exact: true }).click();
-    await page.getByRole('heading', { name: 'Changes', exact: true }).waitFor();
-    await page.getByLabel('Commit message', { exact: true }).fill('worktree draft');
-    await page.getByRole('button', { name: 'History', exact: true }).focus();
-    await page.keyboard.press('Enter');
-    await page.getByRole('button', { name: 'Change 0', exact: true }).waitFor();
-    assert.ok((await page.locator('.commit').count()) <= 20);
+    const draft = page.getByLabel('Commit message', { exact: true });
+    await draft.fill('worktree draft');
+    const clearCommittedDraft = (previous) =>
+      page.evaluate(
+        (data) => {
+          window.dispatchEvent(new MessageEvent('message', { data }));
+        },
+        { type: 'draftCleared', repo, previous },
+      );
+    await clearCommittedDraft('older message');
+    assert.equal(await draft.inputValue(), 'worktree draft');
+    await clearCommittedDraft('worktree draft');
+    await page.waitForFunction(() => document.querySelector('.composer textarea').value === '');
+    await draft.fill('worktree draft');
+    await page.getByRole('button', { name: 'Change 0', exact: true }).focus();
+    await page.keyboard.press('ArrowDown');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Change 1');
+    await page.evaluate(() => window.qaDelayDetail());
+    await page.getByRole('button', { name: 'Change 0', exact: true }).click();
+    await page.getByRole('button', { name: 'Change 1', exact: true }).click();
+    await page.getByText('Detail Change 1', { exact: true }).waitFor();
+    await page.evaluate(() => window.qaReleaseDetail());
+    assert.equal(await page.locator('.inspector header strong').innerText(), 'Detail Change 1');
+    await page.locator('.inspector').getByRole('button', { name: 'Close' }).click();
+    assert.ok((await page.locator('.commit-row').count()) < 48);
+    await page.getByRole('button', { name: 'Filter history' }).click();
     await page.getByLabel('Message', { exact: true }).fill('Change 195');
     await page.getByRole('button', { name: 'Apply filters' }).click();
-    await page.getByRole('button', { name: 'Change 195', exact: true }).waitFor();
-    assert.equal(await page.locator('.commit').count(), 1);
-    await page.getByRole('button', { name: 'Repositories', exact: true }).click();
+    await page.locator('.graph-list').getByRole('button', { name: 'Change 195', exact: true }).waitFor();
+    assert.equal(await page.locator('.commit-row').count(), 1);
+    await page.locator('.graph-list').getByRole('button', { name: 'Change 195', exact: true }).focus();
+    assert.equal(await page.getByLabel('Commit message', { exact: true }).inputValue(), 'worktree draft');
     const timings = await page.evaluate(async () => {
-      const delays = [],
+      const waits = [],
         switches = [];
-      const next = () => new Promise((r) => requestAnimationFrame(r));
+      const frame = () => new Promise((r) => requestAnimationFrame(r));
       for (let i = 0; i < 40; i++) {
-        const picker = document.querySelector('.section-title select'),
-          start = performance.now();
-        picker.selectedIndex = (i + 1) % 10;
-        picker.dispatchEvent(new Event('change', { bubbles: true }));
-        await next();
-        await next();
+        const start = performance.now();
+        document.querySelectorAll('.repo-row')[(i + 1) % 10].click();
+        await frame();
+        await frame();
         switches.push(performance.now() - start);
-        const s = performance.now();
-        document.querySelector('header button').click();
-        await next();
-        await next();
-        delays.push(performance.now() - s);
+        const next = performance.now();
+        document.querySelector('.repos h2 button').click();
+        await frame();
+        await frame();
+        waits.push(performance.now() - next);
       }
       const p95 = (xs) => xs.sort((a, b) => a - b)[Math.ceil(xs.length * 0.95) - 1];
-      return { interactionP95Ms: p95(delays), switchP95Ms: p95(switches) };
+      return { interactionP95Ms: p95(waits), switchP95Ms: p95(switches) };
     });
     console.log('BROWSER_TIMING ' + JSON.stringify(timings));
     assert.ok(timings.interactionP95Ms < 100 && timings.switchP95Ms < 300);
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
     await page.evaluate(() => window.qaLanguage('tr', 'vscode-high-contrast-light'));
-    await page.getByRole('heading', { name: 'Depolar', exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Değişiklikler', exact: true }).click();
-    await page
-      .getByLabel('Commit mesajı', { exact: true })
-      .waitFor({ timeout: 4000 })
-      .catch(async (e) => {
-        console.log(await page.locator('main').ariaSnapshot());
-        throw e;
-      });
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    const ax = await page.locator('main').ariaSnapshot();
-    assert.match(ax, /Commit mesajı/);
-    assert.match(ax, /Değişiklikler/);
-    await capture(page, 'narrow-tr');
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    for (const width of [320, 375, 760, 1000]) {
+      await page.setViewportSize({ width, height: 740 });
+      await page.getByLabel('Commit mesajı', { exact: true }).waitFor();
+      const bounds = await page.locator('.pane').evaluateAll((els) =>
+        els.map((el) => {
+          const { x, y } = el.getBoundingClientRect();
+          return { x, y };
+        }),
+      );
+      assert.equal(bounds.length, 3);
+      if (width < 760) assert.ok(bounds[0].y < bounds[1].y && bounds[1].y < bounds[2].y);
+      else assert.ok(bounds[0].x < bounds[1].x && bounds[1].x < bounds[2].x);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    await page.locator('.file-link').first().focus();
+    await page.keyboard.press('Shift+F10');
+    await page.getByRole('menuitem', { name: 'Blok veya satır hazırla' }).waitFor();
+    await page.keyboard.press('Escape');
+    await capture(page, 'layout-tr');
     await page.evaluate(() => window.qaRestartHost());
     await page.getByLabel('Commit message', { exact: true }).waitFor();
     assert.deepEqual(errors, []);

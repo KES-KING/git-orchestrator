@@ -61,12 +61,44 @@ try {
   for (const name of ['api', 'web']) {
     const dir = path.join(workspace, name);
     await fs.mkdir(dir, { recursive: true });
-    const git = (...args) => exec('git', args, { cwd: dir, env });
+    let commitTime = Date.now() - 5 * 3600000;
+    const git = (...args) => {
+      if (args.includes('commit') || args[0] === 'merge') commitTime += 32 * 60000;
+      const stamp = new Date(commitTime).toISOString();
+      return exec('git', args, {
+        cwd: dir,
+        env: { ...env, GIT_AUTHOR_DATE: stamp, GIT_COMMITTER_DATE: stamp },
+      });
+    };
     await git('init', '-b', 'main');
     await fs.writeFile(path.join(dir, 'readme.txt'), 'base\n');
     await git('add', 'readme.txt');
     await git('-c', 'user.name=QA', '-c', 'user.email=qa@example.invalid', 'commit', '-m', 'Initial ' + name);
-    if (name === 'api') await fs.appendFile(path.join(dir, 'readme.txt'), 'edit\n');
+    // A real divergent history keeps graph, comparisons and commit attribution testable in the installed VSIX.
+    await git('config', 'user.name', 'Deniz Kaya');
+    await git('config', 'user.email', 'deniz@example.invalid');
+    if (name === 'api') {
+      await fs.mkdir(path.join(dir, 'src'));
+      const change = async (file, contents, subject) => {
+        await fs.writeFile(path.join(dir, file), contents);
+        await git('add', '--', file);
+        await git('commit', '-m', subject);
+      };
+      await change('src/config.ts', 'export const port = 3000;\n', 'Configure the API service');
+      await git('switch', '-c', 'feature/session');
+      await git('config', 'user.name', 'Ada Demir');
+      await git('config', 'user.email', 'ada@example.invalid');
+      await change('src/session.ts', 'export const session = true;\n', 'Add session validation');
+      await change('src/auth.ts', 'export const auth = true;\n', 'Handle the authentication response');
+      await git('switch', 'main');
+      await git('config', 'user.name', 'Deniz Kaya');
+      await git('config', 'user.email', 'deniz@example.invalid');
+      await change('src/service.ts', 'export const service = true;\n', 'Add service health checks');
+      await git('merge', '--no-ff', 'feature/session', '-m', 'Merge session authentication');
+      await change('src/config.ts', 'export const port = 4200;\n', 'Update the service configuration');
+      await git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+      await fs.appendFile(path.join(dir, 'readme.txt'), 'edit\n');
+    }
   }
   const vsix = path.resolve(process.env.GO_VSIX || 'artifacts/git-orchestrator.vsix');
   await runCli(['--install-extension', vsix]);
