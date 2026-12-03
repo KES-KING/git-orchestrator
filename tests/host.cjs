@@ -63,7 +63,7 @@ exports.run = async function () {
     const terminal = vscode.window.terminals.find((item) => item.name === 'Git · web');
     assert.ok(terminal, 'Repository terminal did not open');
     try {
-      assert.equal(terminal.creationOptions.cwd.fsPath, b.path);
+      assert.equal(terminal.creationOptions.cwd.fsPath, vscode.Uri.file(b.path).fsPath);
       terminal.sendText('git ls-files > orchestrator-terminal-probe.txt');
       const end = Date.now() + 20000;
       while (Date.now() < end && (await api.repositories()).find((r) => r.id === b.id).count === 0)
