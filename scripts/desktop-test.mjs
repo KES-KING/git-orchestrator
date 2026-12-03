@@ -507,7 +507,7 @@ export async function desktopChecks(options) {
         const folder = page.locator('.quick-input-widget:visible input:visible').first();
         await folder.fill(dir + path.sep);
         await folder.press('Enter');
-        await frame.getByRole('button', { name: path.basename(dir), exact: true }).waitFor();
+        await frame.getByRole('button', { name: path.basename(dir), exact: true, pressed: true }).waitFor();
       };
       const external = path.join(options.sandbox, 'manual-only');
       await promisify(execFile)('git', ['init', '-b', 'main', external], { env: options.env });
@@ -522,7 +522,32 @@ export async function desktopChecks(options) {
       assert.ok((await fs.stat(path.join(external, '.git'))).isDirectory());
       await addFolder(path.join(options.workspace, 'web'));
       await web.waitFor();
+      const selections = await frame.evaluate(
+        () =>
+          new Promise((resolve, reject) => {
+            const seen = [];
+            const timer = setTimeout(() => {
+              window.removeEventListener('message', receive);
+              reject(Error('Missing repository selection'));
+            }, 10000);
+            function receive({ data }) {
+              if (data.type !== 'state' || !data.requestId) return;
+              seen.push(data.repos.find((r) => r.id === data.repo)?.name);
+              if (seen.length === 2) {
+                clearTimeout(timer);
+                window.removeEventListener('message', receive);
+                resolve(seen);
+              }
+            }
+            window.addEventListener('message', receive);
+            for (const name of ['api', 'web'])
+              document.querySelector('.repo-row[aria-label="' + name + '"]').click();
+          }),
+      );
+      assert.deepEqual(selections, ['api', 'web']);
       await frame.getByRole('button', { name: 'api', exact: true }).click();
+      await frame.getByRole('button', { name: 'api', exact: true, pressed: true }).waitFor();
+      await frame.getByRole('button', { name: 'Initial api', exact: true }).waitFor();
       console.log('INSTALLED_REMOVE_RESTART_READD_REPOSITORY_OK');
       if (process.env.GO_QA_DIR)
         await page.screenshot({ path: path.join(process.env.GO_QA_DIR, 'installed-light.png') });

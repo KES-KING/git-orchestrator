@@ -273,10 +273,10 @@ function App() {
   const select = (id: string) => {
     if (id !== m.repo) setGraphFocus(undefined);
     setExpandedRepo((open) => (open === id && m.repo === id ? '' : id));
-    if (id !== m.repo) send('select', { repo: id });
+    send('select', { repo: id });
   };
   const preview = (repo: string, query: Query) => {
-    if (repo !== m.repo) send('select', { repo });
+    send('select', { repo });
     setGraphFocus({ repo, branch: m.repos.find((item) => item.id === repo)?.branch, query });
   };
   const task = m.tasks?.active;

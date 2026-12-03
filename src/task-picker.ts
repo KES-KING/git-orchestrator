@@ -36,6 +36,13 @@ export class WorkspaceTasks {
         .map((member) => member.ref) ?? []
     );
   }
+  async revealRepository(id: string) {
+    const active = this.summary().active;
+    if (!active || active.members.some((m) => m.repo === id || m.target === id)) return;
+    const next = { tasks: this.value.tasks };
+    await this.store.update('branchTasks.v1', next);
+    this.value = next;
+  }
   async manage(action: string) {
     if (this.busy) return;
     this.busy = true;

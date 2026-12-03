@@ -258,10 +258,14 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
     const write = this.listWrite.then(async () => {
       const next = updateRepositoryList(this.list, repo, include);
       await this.ctx.workspaceState.update('repositoryList.v1', next);
+      if (include) await this.tasks.revealRepository(repo.id);
       this.list = next;
       ++this.discovery;
-      if (include) this.register(repo);
-      else this.unregister(repo.id);
+      if (include) {
+        const selection = this.selectRepo(repo.id);
+        this.register(repo);
+        await selection;
+      } else this.unregister(repo.id);
     });
     this.listWrite = write.catch(() => {});
     return write;
@@ -278,9 +282,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       ? task.members.map((member) => member.target).filter((id) => this.repos.has(id))
       : [...this.repos.keys()];
     if (ids.includes(this.selectedId) || (!ids.length && !this.selectedId)) return;
-    this.stopReads();
-    this.selectedId = ids[0] ?? '';
-    await this.ctx.workspaceState.update('selected.v1', this.selectedId);
+    await this.selectRepo(ids[0] ?? '');
   }
   private register(repo: Repo) {
     this.repos.set(repo.id, repo);
@@ -307,12 +309,12 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
     const repo = await identify(this.git, this.host, root);
     if (persist) {
       await this.setListed(repo, true);
+      await this.open();
       await this.discoverAll();
     } else if (!this.list.hidden.includes(repo.id)) {
       this.register(repo);
       await this.refresh(repo);
     }
-    return repo;
   }
   private schedule(root: string) {
     const repo = [...this.repos.values()].find((r) => r.root === root);
@@ -438,11 +440,14 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       edit: this.edit?.payload,
     });
   }
+  private selectRepo(id: string) {
+    if (this.selectedId === id) return;
+    this.stopReads();
+    this.selectedId = id;
+    return this.ctx.workspaceState.update('selected.v1', id);
+  }
   async open(repo?: Repo) {
-    if (repo && this.repos.has(repo.id)) {
-      this.selectedId = repo.id;
-      void this.ctx.workspaceState.update('selected.v1', repo.id);
-    }
+    if (repo && this.repos.has(repo.id)) await this.selectRepo(repo.id);
     await v.commands.executeCommand(viewId + '.focus');
     this.sendState();
   }
@@ -571,11 +576,10 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
     }
     if (m.type === 'select') {
       if (!this.repos.has(m.repo!)) throw new Error('WRONG_TARGET');
-      this.stopReads();
-      this.selectedId = m.repo!;
-      void this.ctx.workspaceState.update('selected.v1', m.repo);
+      const changed = this.selectedId !== m.repo;
+      void this.selectRepo(m.repo!);
       this.sendState(m.id);
-      void this.refresh(this.repos.get(m.repo!)!).catch(() => {});
+      if (changed) void this.refresh(this.repos.get(m.repo!)!).catch(() => {});
       return;
     }
     if (m.type === 'draft' || m.type === 'view') {
@@ -1024,7 +1028,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
         })) ?? [];
       if (uri) {
         this.guardUrl(uri);
-        await this.open(await this.addRoot(uri.fsPath, true));
+        await this.addRoot(uri.fsPath, true);
       }
       return;
     }
@@ -1071,7 +1075,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
           undefined,
           cred?.env,
         );
-        if (r) await this.open(await this.addRoot(r.root, true));
+        if (r) await this.addRoot(r.root, true);
       } finally {
         cred?.close();
       }
