@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { Git, GitError, fields, hash, display, lossless, oidPattern } from './git';
+import { outgoingPush, type OutgoingPush } from './push-target';
 export interface Repo {
   id: string;
   repositoryId: string;
@@ -53,6 +54,7 @@ export interface Snapshot {
   refs: Ref[];
   index: string;
   fetchAt: number | null;
+  push?: OutgoingPush;
 }
 function firstFields(b: Buffer, count: number) {
   const meta: string[] = [];
@@ -275,7 +277,7 @@ export async function snapshot(
     .filter((r) => r.name.startsWith('refs/replace/'))
     .map((r) => r.name + ' ' + r.oid);
   const historyId = hash(repo.repositoryId, historyTips.join('\n'), replacements.join('\n'), shallowBoundary);
-  return {
+  const state: Snapshot = {
     id: hash(repo.id, status, refData, index, op, config.out, head, branch, shallowBoundary),
     historyId,
     historyTips,
@@ -293,6 +295,8 @@ export async function snapshot(
     index: hash(index),
     fetchAt: fetch?.mtimeMs ?? null,
   };
+  state.push = await outgoingPush(g, state, config.out);
+  return state;
 }
 export async function safeFile(repo: Repo, raw: Buffer) {
   const relative = lossless(raw);
@@ -328,7 +332,10 @@ export async function fileProof(repo: Repo, raw: Buffer) {
     let parent = Buffer.from(repo.root);
     for (const part of segments.slice(0, -1)) {
       parent = Buffer.concat([parent, Buffer.from('/'), part]);
-      if (!(await fs.lstat(parent)).isDirectory()) throw new Error('PATH_PARENT_CHANGED');
+      const info = await fs.lstat(parent).catch((error) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (info && !info.isDirectory()) throw new Error('PATH_PARENT_CHANGED');
     }
     file = Buffer.concat([Buffer.from(repo.root + '/'), raw]);
   }
@@ -347,9 +354,11 @@ export async function fileProof(repo: Repo, raw: Buffer) {
   }
 }
 export function selected(s: Snapshot, ids: string[]) {
-  if (!ids.length || ids.length > 500) throw new Error('SELECT_FILES');
+  if (!ids.length) throw new Error('SELECT_FILES');
+  const lookup = new Map<string, FileChange>();
+  for (const f of s.files) if (!lookup.has(f.id)) lookup.set(f.id, f);
   return [...new Set(ids)].map((id) => {
-    const f = s.files.find((f) => f.id === id);
+    const f = lookup.get(id);
     if (!f) throw new Error('STALE_DIFF');
     return f;
   });

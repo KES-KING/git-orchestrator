@@ -1,5 +1,15 @@
 export const groups = {
-  changes: ['stage', 'unstage', 'stageLines', 'unstageLines', 'commit', 'amend', 'commitPush'],
+  changes: [
+    'stage',
+    'stageAll',
+    'unstage',
+    'restoreDeleted',
+    'stageLines',
+    'unstageLines',
+    'commit',
+    'amend',
+    'commitPush',
+  ],
   network: [
     'fetch',
     'pull',

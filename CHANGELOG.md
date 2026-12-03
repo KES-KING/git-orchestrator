@@ -1,5 +1,13 @@
 # Değişiklik günlüğü
 
+## 0.14.0 — 3 Aralık 2026
+
+- Hazırlama, hazırlıktan çıkarma, commit ve push işlemleri tıkladığınızda başlar. Dosya, index ve uzak hedef kontrolleri arka planda çalışır.
+- **Hazırlanmamış değişiklikler → +** tüm sayfalardaki dosyaları hazırlar. Ctrl/⌘ ile tek tek veya Shift ile bir aralık seçebilir, seçimi tek işlemde hazırlayabilir veya hazırlıktan çıkarabilirsiniz.
+- **Silinen dosyayı geri getir**, henüz commit edilmemiş bir silmeyi geri alır. Önceden hazırladığınız düzenlemelerde index’teki içerik, hazırlanmış bir silmede son commit’teki içerik kullanılır.
+- Bütün değişiklikler commit edildikten sonra ana düğme **Gönder (N)** olur. Sayı hedef dala gönderilecek commit’leri gösterir. Başarılı gönderimde uzak uç doğrulanır ve sayaç güncellenir.
+- 0.13.0 kullananlar güncellemeyi GitHub’dan alır. Elle denetlemek için Komut Paleti’nde **Git Orchestrator: GitHub Güncellemelerini Denetle** komutunu çalıştırın.
+
 ## 0.13.0 — 3 Aralık 2026
 
 - Takvimden bir gün seçerek o günün tüm dallardaki commit’lerini grafikte inceleyebilirsiniz. Depo satırındaki ↑ ve ↓ işaretleri son fetch’e göre gönderilecek ve alınacak commit’leri listeler.

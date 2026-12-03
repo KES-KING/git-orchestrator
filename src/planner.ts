@@ -1,19 +1,9 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import {
-  Git,
-  redact,
-  fields,
-  pathInput,
-  token,
-  endpoint,
-  lossless,
-  resolveCommit,
-  GitError,
-  type RunOptions,
-} from './git';
+import { Git, fields, pathInput, token, endpoint, lossless, resolveCommit, type RunOptions } from './git';
 import { type Snapshot, fileProof, selected, safeFile } from './repository';
+import { groupFiles, deletionSide } from './change-groups';
 import { filePatch, selectedPatch } from './changes';
 import { type Action, type Params } from './actions';
 import { guardCheckoutPaths, guardIgnored } from './ignored';
@@ -36,7 +26,6 @@ export interface Plan {
   params: Params;
   expires: number;
   steps: Step[];
-  details: string[];
   proofs: Map<Buffer, string>;
   checks: (() => Promise<void>)[];
   post?: (next: Snapshot) => boolean | Promise<boolean>;
@@ -87,8 +76,7 @@ export async function prepare(
   g.assertTrusted();
   const p = structuredClone(params),
     root = s.repo.root,
-    steps: Step[] = [],
-    details = [s.repo.host, root, s.branch ?? 'HEAD', s.head ?? '∅'];
+    steps: Step[] = [];
   const plan: Plan = {
     id: randomUUID(),
     token: randomUUID(),
@@ -96,7 +84,6 @@ export async function prepare(
     action,
     params: p,
     steps,
-    details,
     expires: Date.now() + 5 * 60000,
     proofs: new Map(),
     checks: [],
@@ -110,7 +97,6 @@ export async function prepare(
     paths = unique(paths);
     await prove(paths);
     steps.push({ type: 'backup', paths });
-    details.push(...paths.map((b) => JSON.stringify(b.toString())));
   };
   const ref = (v?: string, kind?: string) => validRef(g, root, v ?? '', kind);
   const commit = (v?: string) => resolveCommit(g, root, v ?? '');
@@ -160,44 +146,57 @@ export async function prepare(
     ].includes(action)
   )
     throw new Error('WORKTREE_REQUIRED');
-  if (s.operation !== 'none' && !['stage', 'unstage', 'continue', 'skip', 'abort', 'fetch'].includes(action))
+  if (
+    s.operation !== 'none' &&
+    !['stage', 'stageAll', 'unstage', 'restoreDeleted', 'continue', 'skip', 'abort', 'fetch'].includes(
+      action,
+    ) &&
+    !(action === 'commit' && s.operation === 'merge' && !s.files.some((f) => f.conflict))
+  )
     throw new Error('OPERATION_ACTIVE');
   switch (action) {
     case 'stage':
+    case 'stageAll':
     case 'unstage': {
-      const list = selected(s, p.ids ?? []),
-        paths = unique(
-          list.flatMap((f) => (action === 'unstage' && f.original ? [f.raw, f.original] : [f.raw])),
-        );
+      const staging = action !== 'unstage';
+      const list =
+        action === 'stageAll'
+          ? groupFiles(s.files, 'unstaged').filter(
+              (f) => !f.sub.startsWith('S') || f.sub[1] === 'C' || f.xy[1] === 'D',
+            )
+          : selected(s, p.ids ?? []);
+      if (!list.length) throw new Error('SELECT_FILES');
+      if (action === 'stageAll') p.ids = list.map((f) => f.id);
+      const paths = unique(
+        list.flatMap((f) => (f.original && (!staging || f.xy[1] === 'R') ? [f.raw, f.original] : [f.raw])),
+      );
       await prove(paths);
-      details.push(...list.map((f) => f.label));
-      if (action === 'stage') {
+      if (staging) {
         const check = () => protectLfs(g, s, paths, false);
         await check();
         plan.checks.push(check);
       }
       const gitlinks = new Map<string, string>();
-      if (action === 'stage')
+      if (staging)
         for (const f of list)
-          if (f.sub.startsWith('S') || (f.untracked && f.raw.at(-1) === 47)) {
+          if ((f.sub.startsWith('S') && f.xy[1] !== 'D') || (f.untracked && f.raw.at(-1) === 47)) {
             if (f.sub.startsWith('S') && f.sub[1] !== 'C' && !f.conflict)
               throw new Error('SUBMODULE_COMMIT_FIRST');
             const child = await safeFile(s.repo, f.raw);
             const childHead = await resolveCommit(g, child, 'HEAD');
             gitlinks.set(f.id, childHead);
-            details.push('gitlink ' + f.label + ' → ' + childHead);
             plan.checks.push(async () => {
               if ((await resolveCommit(g, child, 'HEAD')) !== childHead) throw new Error('STALE_PLAN');
             });
           }
-      const args =
-        action === 'stage'
-          ? ['add', '-A']
-          : s.head
-            ? ['restore', '--staged', '--source=' + s.head]
-            : ['rm', '--cached', '-f', '--ignore-unmatch'];
+      const args = staging
+        ? ['add', '-A']
+        : s.head
+          ? ['restore', '--staged', '--source=' + s.head]
+          : ['rm', '--cached', '-f', '--ignore-unmatch'];
       git([...args, '--pathspec-from-file=-', '--pathspec-file-nul'], { input: pathInput(paths) });
       plan.post = async (next) => {
+        const remaining = new Map(next.files.map((f) => [f.id, f]));
         for (const f of list) {
           const oid = gitlinks.get(f.id);
           if (oid) {
@@ -205,13 +204,35 @@ export async function prepare(
             if (!(await g.text(root, ['ls-files', '--stage', '--', name])).startsWith('160000 ' + oid + ' 0'))
               return false;
           } else {
-            const file = next.files.find((n) => n.id === f.id);
-            if (action === 'stage' ? file?.unstaged || file?.conflict || file?.untracked : file?.staged)
-              return false;
+            const file = remaining.get(f.id);
+            if (staging ? file?.unstaged || file?.conflict || file?.untracked : file?.staged) return false;
           }
         }
         return true;
       };
+      break;
+    }
+    case 'restoreDeleted': {
+      if (p.ids?.length !== 1) throw new Error('SELECT_FILES');
+      const file = s.files.find((f) => f.id === p.ids![0] && deletionSide(f));
+      if (!file) throw new Error('STALE_DIFF');
+      const staged = deletionSide(file) === 'staged';
+      if (staged && !s.head) throw new Error('HEAD_REQUIRED');
+      await prove([file.raw]);
+      if (plan.proofs.get(file.raw) !== 'absent') throw new Error('RESTORE_PATH_EXISTS');
+      git(
+        [
+          'restore',
+          ...(staged ? ['--source=' + s.head, '--staged'] : []),
+          '--worktree',
+          '--pathspec-from-file=-',
+          '--pathspec-file-nul',
+        ],
+        { input: pathInput([file.raw]) },
+      );
+      plan.post = async (next) =>
+        !next.files.some((f) => f.id === file.id && deletionSide(f)) &&
+        (await fileProof(s.repo, file.raw)) !== 'absent';
       break;
     }
     case 'stageLines':
@@ -223,7 +244,6 @@ export async function prepare(
       if (view.id !== p.patchId) throw new Error('STALE_DIFF');
       const patch = selectedPatch(view, p.lines ?? []);
       await prove([file.raw]);
-      details.push(file.label, Buffer.from(patch).toString());
       git(['apply', '--cached', '--check', '--whitespace=nowarn', '-'], { input: patch });
       git(['apply', '--cached', '--whitespace=nowarn', '-'], { input: patch });
       plan.post = (next) => next.index !== s.index;
@@ -253,18 +273,6 @@ export async function prepare(
         ...(p.empty ? ['--allow-empty'] : []),
       ];
       if (p.author) args.push('--author=' + token(p.author));
-      const [author, committer, sign] = await Promise.all([
-        g.text(root, ['var', 'GIT_AUTHOR_IDENT']),
-        g.text(root, ['var', 'GIT_COMMITTER_IDENT']),
-        g.run(root, ['config', '--get', 'commit.gpgsign']),
-      ]);
-      details.push(
-        p.author ?? author,
-        committer,
-        'commit.gpgsign = ' + (sign.out.toString().trim() || 'false'),
-        ...s.files.filter((f) => f.staged).map((f) => f.label),
-        p.message,
-      );
       steps.push({ type: 'commit', args, message: p.message });
       if (action === 'commitPush') {
         if (!s.branch) throw new Error('BRANCH_REQUIRED');
@@ -276,25 +284,7 @@ export async function prepare(
     case 'fetch':
     case 'pull': {
       const remote = await remoteName(g, root, p.remote ?? '');
-      details.push(...(await addresses(g, root, remote, false)));
-      if (p.prune) {
-        const preview = await g.run(
-          root,
-          [
-            'fetch',
-            '--dry-run',
-            '--verbose',
-            '--prune',
-            '--no-prune-tags',
-            p.tags ? '--tags' : '--no-tags',
-            '--',
-            remote,
-          ],
-          { network: true },
-        );
-        if (preview.code !== 0 || preview.kind !== 'exit') throw new GitError(preview);
-        details.push(redact(preview.err.toString()));
-      }
+      const fetchUrls = await addresses(g, root, remote, false);
       if (action === 'fetch') {
         git(
           [
@@ -314,9 +304,8 @@ export async function prepare(
       await ref(src);
       const mode = oneOf(p.mode, ['ff-only', 'merge', 'rebase']);
       const sourceRef = 'refs/heads/' + src;
-      const expected = await remoteOid(g, root, (await addresses(g, root, remote, false))[0], sourceRef);
+      const expected = await remoteOid(g, root, fetchUrls[0], sourceRef);
       if (!expected) throw new Error('REMOTE_REF_MISSING');
-      details.push(sourceRef + ' @ ' + expected);
       git(['fetch', '--progress', '--no-tags', '--no-prune', '--', remote, sourceRef], { network: true });
       git(
         mode === 'rebase'
@@ -458,9 +447,6 @@ export async function prepare(
       clean();
       const source = await commit(src);
       const mode = oneOf(p.mode, ['ff-only', 'ff', 'no-ff', 'squash']);
-      details.push(
-        await g.text(root, ['diff', '--no-ext-diff', '--no-textconv', '--stat', s.head!, source, '--']),
-      );
       git(['merge', '--no-overwrite-ignore', '--' + mode, '--no-edit', '--no-autostash', source]);
       plan.post = async (n) =>
         n.operation === 'none' &&
@@ -475,7 +461,6 @@ export async function prepare(
       const base = await commit(src),
         onto = await commit(dst || src);
       await preserveIgnored(onto, [base + '..' + s.head]);
-      details.push(await g.text(root, ['log', '--max-count=200', '--oneline', base + '..HEAD', '--']));
       const size = s.repo.objectFormat === 'sha256' ? 64 : 40;
       git(
         [
@@ -513,10 +498,6 @@ export async function prepare(
         const parent = parents.length > 1 ? (p.mainlines?.[id] ?? p.mainline ?? 0) : 0;
         if (parents.length > 1) {
           if (!Number.isSafeInteger(parent) || !parents[parent - 1]) throw new Error('MAINLINE_REQUIRED');
-          details.push(
-            parents[parent - 1],
-            await g.text(root, ['diff', '--no-ext-diff', '--no-textconv', '--stat', parents[parent - 1], id]),
-          );
         }
         if (sequences.at(-1)?.mainline !== parent) sequences.push({ mainline: parent, ids: [] });
         sequences.at(-1)!.ids.push(id);
@@ -539,7 +520,6 @@ export async function prepare(
       )
         throw new Error('NO_MATCHING_OPERATION');
       if (action === 'continue' && s.files.some((f) => f.conflict)) throw new Error('UNRESOLVED_INDEX');
-      details.push(...s.files.map((f) => f.label));
       git([s.operation, '--' + action], undefined, action === 'continue');
       break;
     }
@@ -560,7 +540,6 @@ export async function prepare(
       if (!/^stash@\{\d+\}$/.test(src)) throw new Error('INVALID_STASH');
       const oid = await commit(src);
       if (action !== 'stashDrop') await preserveIgnored(oid, [oid], true);
-      details.push(oid);
       plan.checks.push(async () => {
         if ((await commit(src)) !== oid) throw new Error('STALE_STASH');
       });
@@ -616,11 +595,6 @@ export async function prepare(
         const commitAt = (at: string) => resolveCommit(g, at, 'HEAD');
         await check();
         plan.checks.push(check);
-        details.push(
-          wt.head,
-          wt.branch || 'HEAD',
-          await g.text(wt.path, ['log', '--max-count=100', '--oneline', 'HEAD', '--not', '--remotes', '--']),
-        );
         if (action === 'worktreeRemove') {
           steps.push({ type: 'refBackup', oid: wt.head });
           git(['worktree', 'remove', '--', wt.path]);
@@ -656,15 +630,7 @@ export async function prepare(
       const key = [...map].find(([k, v]) => k.endsWith('.path') && v === sub)?.[0].slice(0, -5);
       if (!key) throw new Error('SUBMODULE_CONFIG');
       const configured = await g.run(root, ['config', '--get', key + '.url']);
-      const url = endpoint(
-        configured.code === 0 ? configured.out.toString().trimEnd() : (map.get(key + '.url') ?? ''),
-      );
-      details.push(
-        entries[0].toString(),
-        url,
-        map.get(key + '.branch') ?? 'HEAD',
-        p.recursive ? '--recursive' : '--no-recursion',
-      );
+      endpoint(configured.code === 0 ? configured.out.toString().trimEnd() : (map.get(key + '.url') ?? ''));
       plan.checks.push(async () => {
         if (
           !(
@@ -753,17 +719,10 @@ export async function prepare(
       const id = p.backup ?? '',
         meta = await recovery.inspect(s.repo, id);
       if (action === 'restoreBackup') await backup(meta.files.map((f) => Buffer.from(f.path, 'base64')));
-      else details.push(id, ...meta.files.map((f) => Buffer.from(f.path, 'base64').toString()));
       steps.push({ type: action === 'restoreBackup' ? 'restore' : 'deleteBackup', id });
       break;
     }
   }
-  for (const step of steps)
-    if (step.type === 'push')
-      details.push(
-        step.push.sourceRef + ' @ ' + (step.push.source || '∅') + ' → ' + step.push.ref,
-        ...step.push.urls.map((u) => u.url + '  ' + u.range),
-      );
   return plan;
 }
 import { hash as hashPath } from './git';

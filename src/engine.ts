@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Git, GitError, hash, type RunOptions } from './git';
 import { snapshot, identify, fileProof } from './repository';
-import { type Plan, type Step } from './planner';
+import { type Plan } from './planner';
 import { guardIgnored } from './ignored';
 import { Journal, type RecordEntry } from './journal';
 import { Recovery } from './recovery';
@@ -12,23 +12,6 @@ export function commandName(args: string[]) {
   let i = 0;
   while (args[i] === '-c') i += 2;
   return args[i] ?? 'git';
-}
-export function describeStep(step: Step) {
-  if (step.type === 'git' || step.type === 'commit')
-    return 'git ' + step.args.map((a) => JSON.stringify(a)).join(' ');
-  if (step.type === 'push')
-    return (
-      'git push ' +
-      step.push.remote +
-      ' ' +
-      (step.push.lease ? '--force-with-lease ' : '') +
-      step.push.source +
-      ':' +
-      step.push.ref
-    );
-  if (step.type === 'backup') return 'backup · ' + step.paths.length;
-  if (step.type === 'refBackup') return 'backup ref · ' + step.oid;
-  return step.type + ' ' + step.id;
 }
 export class Engine {
   private lanes = new Map<string, Promise<unknown>>();
@@ -291,7 +274,11 @@ export class Engine {
       e.changedRefs =
         next.refs.filter((r) => beforeRefs.get(r.name) !== r.oid).length +
         plan.s.refs.filter((r) => !afterNames.has(r.name)).length;
-      if (next.files.some((f) => f.conflict)) e.outcome = 'conflicted';
+      if (
+        next.files.some((f) => f.conflict) &&
+        !['stage', 'stageAll', 'unstage', 'restoreDeleted'].includes(plan.action)
+      )
+        e.outcome = 'conflicted';
       else if (
         next.operation !== 'none' &&
         ['rebase', 'interactive', 'continue', 'skip', 'cherryPick', 'revert', 'merge'].includes(plan.action)
@@ -346,7 +333,7 @@ export async function createRepo(
   target: string,
   url: string | undefined,
   branch: string,
-  review: () => Promise<boolean>,
+  review?: () => Promise<boolean>,
   auth?: NodeJS.ProcessEnv,
 ) {
   const { emptyTarget } = await import('./planner');
@@ -356,7 +343,7 @@ export async function createRepo(
   await emptyTarget(target);
   if (url) endpoint(url);
   if (branch) await g.bytes(path.dirname(target), ['check-ref-format', 'refs/heads/' + token(branch)]);
-  if (!(await review())) return;
+  if (review && !(await review())) return;
   g.assertTrusted();
   await emptyTarget(target);
   const e: RecordEntry = {

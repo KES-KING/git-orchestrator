@@ -1,5 +1,13 @@
 # Git Orchestrator doğrulama ve kabul kaydı
 
+## 0.14.0 Changes akışı
+
+| Kullanıcı işlemi | Doğrulama |
+| --- | --- |
+| Toplu ve seçili dosyalar | Geçici Git deposunda 514 değişiklik tek işlemde hazırlandı. Yok sayılan dosya dışarıda kaldı. Başka bir depodaki çözülmemiş merge kayıtları toplu hazırlama sırasında korundu. [Git testleri](../tests/change-list.test.ts) |
+| Silinen dosyayı geri getirme | İkili dosyanın hazırlanmış içeriği silindikten sonra index’ten döndü. Hazırlanan silme HEAD’den geri alındı. Yeniden oluşturulan dosyanın içeriği ve diğer dosyaların index kayıtları korundu. [Git testleri](../tests/change-list.test.ts) |
+| Kurulu panel ve gönderim | VS Code 1.96.0 ve 1.144.1’de Ctrl/Shift seçimi, seçilenleri hazırlıktan çıkarma ve silme işlemini geri alma çalıştı. Kısmi commit sonrası Commit düğmesi kaldı. İkinci commit’ten sonra **Push (2)** ile gönderildi ve yerel takip dalı gerçek uzak dal ucuyla eşleşti. [Masaüstü denemesi](../scripts/desktop-test.mjs) |
+
 ## 0.13.0 çalışma alanı ve GitHub dağıtımı
 
 | Kullanıcı akışı | Doğrulama |

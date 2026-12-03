@@ -13,6 +13,7 @@ export type FileRow = {
   unstaged: boolean;
   untracked: boolean;
   conflict: boolean;
+  canRestore?: boolean;
 };
 export type Summary = {
   id: string;
@@ -28,6 +29,7 @@ export type Summary = {
   counts: number[];
   upstream: string | null;
   ahead: number | null;
+  push?: import('../src/push-target').OutgoingPush;
   behind: number | null;
   at: number;
   fetchAt: number | null;

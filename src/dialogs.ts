@@ -5,6 +5,7 @@ import { Git, fields, hash, display } from './git';
 import { type Snapshot } from './repository';
 import { filePatch, choices } from './changes';
 import { worktrees } from './planner';
+import { deletionSide } from './change-groups';
 import { switchParams } from './branches';
 import { remoteNames, toolbarTarget } from './remote';
 import type { Recovery } from './recovery';
@@ -107,6 +108,10 @@ export async function parameters(
       return target;
     }
   }
+  if (a === 'restoreDeleted') {
+    const files = s.files.filter((f) => deletionSide(f));
+    return { ids: ids.length ? ids : [(await pick(t(a), files)).id] };
+  }
   if (['stage', 'unstage', 'stageLines', 'unstageLines', 'discard', 'clean'].includes(a)) {
     if (a === 'clean' && !ids.length) p.ignored = await yes(t, t('ignored'));
     const candidates = p.ignored
@@ -122,7 +127,10 @@ export async function parameters(
                 ? f.staged
                 : f.unstaged || f.untracked || f.conflict,
         );
-    if (ids.length && !ids.every((id) => candidates.some((f) => f.id === id))) throw new Error('STALE_DIFF');
+    if (ids.length) {
+      const available = new Set(candidates.map((f) => f.id));
+      if (ids.some((id) => !available.has(id))) throw new Error('STALE_DIFF');
+    }
     const line = a.endsWith('Lines');
     p.ids = ids.length
       ? ids
@@ -168,8 +176,13 @@ export async function parameters(
           )
         ).value;
       }
-      if (!s.files.some((f) => f.staged) && a !== 'amend') p.empty = await yes(t, t('allowEmpty'));
-      if (a === 'commitPush') await net();
+      if (!s.files.some((f) => f.staged) && a !== 'amend' && s.operation !== 'merge')
+        p.empty = await yes(t, t('allowEmpty'));
+      if (a === 'commitPush') {
+        const target = useCommitDefaults ? await toolbarTarget(g, s, 'push') : undefined;
+        if (target) Object.assign(p, target);
+        else await net();
+      }
       break;
     case 'push':
     case 'lease':

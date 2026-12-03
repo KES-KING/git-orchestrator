@@ -497,7 +497,12 @@ function App() {
           repoName={r?.name}
           focus={graphFocus?.repo === m.repo ? graphFocus : undefined}
         />
-        <Changes key={'c' + m.session + m.repo} {...{ m, r, t, act }} showJobs={() => setJobs(true)} />
+        <Changes
+          key={'c' + m.session + m.repo}
+          {...{ m, r, t, act }}
+          busy={!!pending}
+          showJobs={() => setJobs(true)}
+        />
       </div>
       {jobs && (
         <Dialog title={t('jobs')} closeLabel={t('close')} close={() => setJobs(false)}>

@@ -6,7 +6,7 @@ import { Git, resolveBinary, lossless, redact, display, resolveCommit } from './
 import { identify, discover, snapshot, selected, type Repo, type Snapshot } from './repository';
 import { Journal } from './journal';
 import { Recovery } from './recovery';
-import { Engine, describeStep, createRepo } from './engine';
+import { Engine, createRepo } from './engine';
 import { prepare, type Plan } from './planner';
 import { actions, groups, type Action } from './actions';
 import { History } from './history';
@@ -19,6 +19,7 @@ import { branchOptions } from './branches';
 import { RepositoryDetails } from './repo-info';
 import { messageForIndex } from './commit-message';
 import { suggestWithModel } from './message-model';
+import { deletionSide, rangeIds, type ChangeGroup } from './change-groups';
 import { parameters, pick, many, input, destination, Dismissed } from './dialogs';
 import { parseRequest, type Request } from './protocol';
 import { Documents, inspect } from './inspector';
@@ -350,6 +351,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
         ),
         upstream: s?.upstream,
         ahead: s?.ahead,
+        push: s?.push,
         behind: s?.behind,
         at: s?.at,
         fetchAt: s?.fetchAt,
@@ -363,6 +365,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
   }
   private files(s: Snapshot | undefined, offset = 0) {
     const icon = s && this.icons?.resolver(s.repo.root);
+    const recreated = new Set(s?.files.filter((f) => f.untracked).map((f) => f.id));
     return (
       s?.files
         .slice(offset, offset + 250)
@@ -370,6 +373,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
           id,
           label,
           xy,
+          canRestore: deletionSide({ xy, sub, conflict, untracked }) ? !recreated.has(id) : undefined,
           icon: icon?.(label),
           sub,
           staged,
@@ -720,49 +724,12 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
     void v.window.showErrorMessage(msg);
     void this.view?.webview.postMessage({ type: 'error', message: msg });
   }
-  private async review(plan: Plan) {
-    const a = plan.action;
-    const notes = [
-      ...(a.includes('rebase') || ['interactive', 'amend', 'lease', 'reset'].includes(a)
-        ? [this.t('published')]
-        : []),
-      ...(['abort', 'skip', 'deleteBackup'].includes(a) ? [this.t('skipWarn')] : []),
-      ...(plan.steps.some((s) => s.type === 'backup') ? [this.t('diskScope')] : []),
-    ];
-    if (a === 'reset')
-      notes.push(
-        this.t(
-          ({ soft: 'effectSoft', mixed: 'effectMixed', hard: 'effectHard' } as Record<string, string>)[
-            plan.params.mode!
-          ],
-        ),
-      );
-    if (a === 'merge' && plan.params.mode === 'squash') notes.push(this.t('effectSquash'));
-    if (
-      a.startsWith('submodule') ||
-      (a.toLowerCase().includes('push') && plan.s.files.some((f) => f.sub.startsWith('S')))
-    )
-      notes.push(this.t('effectSub'));
-    const text = [this.t(a), ...notes, ...plan.details, ...plan.steps.map(describeStep)].join('\n');
-    if (text.length > 1800) await this.docs.show(this.t('fullPlan') + '.txt', text);
-    const ok = this.t('execute');
-    return (
-      (await v.window.showWarningMessage(
-        this.t('review') + ' · ' + this.t(a),
-        {
-          modal: true,
-          detail: text.length > 1800 ? text.slice(0, 1650) + '\n… ' + this.t('fullPlan') : text,
-        },
-        ok,
-      )) === ok
-    );
-  }
   private async managed(
     s: Snapshot,
     a: Action,
     m: Partial<Request> = {},
     group?: string,
-    reviewOnly = false,
+    prepareOnly = false,
   ) {
     const p = await parameters(
       this.git,
@@ -771,22 +738,11 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       a,
       this.t,
       m.text ?? this.prefs[s.repo.id]?.draft ?? '',
-      m.selection,
+      m.ranges ? rangeIds(s.files, m.side as ChangeGroup, m.ranges) : m.selection,
       m.ref,
       m.text !== undefined,
       m.quick,
     );
-    if (
-      p.ids?.length &&
-      v.workspace.textDocuments.some(
-        (d) =>
-          d.isDirty &&
-          s.files.some(
-            (f) => p.ids!.includes(f.id) && path.resolve(s.repo.root, f.raw.toString()) === d.uri.fsPath,
-          ),
-      )
-    )
-      throw new Error('SAVE_EDITOR_FIRST');
     const build = () => prepare(this.git, this.engine.recovery, s, a, p);
     let plan: Plan;
     if (
@@ -820,6 +776,10 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
         credential.close();
       }
     } else plan = await build();
+    const touched = new Set(plan.params.ids);
+    const selectedPaths = new Set(
+      s.files.filter((f) => touched.has(f.id)).map((f) => path.resolve(s.repo.root, f.raw.toString())),
+    );
     const editorCheck = async () => {
       const changesWorktree =
         /^(branchSwitch|merge|rebase|interactive|cherryPick|revert|continue|skip|abort|reset|restoreBackup|stash|pull|worktreeRemove|worktreeMove|submodule)/.test(
@@ -831,20 +791,19 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
           (changesWorktree &&
             (target.startsWith(s.repo.root + path.sep) ||
               (p.source && path.isAbsolute(p.source) && target.startsWith(p.source + path.sep)))) ||
-          s.files.some((f) => p.ids?.includes(f.id) && path.resolve(s.repo.root, f.raw.toString()) === target)
+          selectedPaths.has(target)
         )
           throw new Error('SAVE_EDITOR_FIRST');
       }
     };
     await editorCheck();
     plan.checks.push(editorCheck);
-    if (!(await this.review(plan))) throw new Dismissed();
     this.engine.register(plan);
-    if (reviewOnly) return plan;
+    if (prepareOnly) return plan;
     const e = await this.engine.execute(plan.id, plan.token, group);
     if (
       ['commit', 'commitPush', 'amend'].includes(a) &&
-      (e.verified || (e.after && e.after !== e.before)) &&
+      e.steps.some((step) => step.command === 'commit' && step.kind === 'exit' && step.exit === 0) &&
       this.prefs[s.repo.id]?.draft === p.message
     ) {
       await this.pref(s.repo, { draft: '' });
@@ -1029,7 +988,6 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       const target = await destination(this.t, uri.fsPath),
         url = a === 'clone' ? await input(this.t('url')) : undefined,
         branch = await input(this.t('branch'), url ? '' : 'main', !!url);
-      const containing = await identify(this.git, this.host, path.dirname(target)).catch(() => undefined);
       const cred = url
         ? await editorSession(
             { gitDir: '', root: target } as Repo,
@@ -1057,17 +1015,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
           target,
           url,
           branch,
-          async () =>
-            (await v.window.showWarningMessage(
-              this.t(a),
-              {
-                modal: true,
-                detail: [target, url, branch, containing ? this.t('nested') + ' · ' + containing.root : '']
-                  .filter(Boolean)
-                  .join('\n'),
-              },
-              this.t('execute'),
-            )) === this.t('execute'),
+          undefined,
           cred?.env,
         );
         if (r) await this.open(await this.addRoot(r.root, true));

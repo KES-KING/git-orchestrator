@@ -66,6 +66,7 @@ export interface Request {
   generation?: number;
   action?: string;
   selection?: string[];
+  ranges?: [number, number][];
   side?: string;
   ref?: string;
   parent?: string;
@@ -91,6 +92,7 @@ const keys: Record<Request['type'], string[]> = {
     'generation',
     'action',
     'selection',
+    'ranges',
     'side',
     'ref',
     'parent',
@@ -154,6 +156,28 @@ export function parseRequest(x: unknown): Request {
       m.selection.some((i) => typeof i !== 'string' || !/^[a-f0-9]{64}$/.test(i)))
   )
     throw new Error('INVALID_SELECTION');
+  if (m.ranges !== undefined) {
+    if (
+      !['stage', 'unstage'].includes(String(m.action)) ||
+      m.selection !== undefined ||
+      !(m.action === 'unstage' ? m.side === 'staged' : ['unstaged', 'conflict'].includes(String(m.side))) ||
+      !Array.isArray(m.ranges) ||
+      !m.ranges.length
+    )
+      throw new Error('INVALID_SELECTION');
+    let previous = -1;
+    for (const pair of m.ranges) {
+      if (
+        !Array.isArray(pair) ||
+        pair.length !== 2 ||
+        !pair.every(Number.isSafeInteger) ||
+        pair[0] <= previous ||
+        pair[1] < pair[0]
+      )
+        throw new Error('INVALID_SELECTION');
+      previous = pair[1];
+    }
+  }
   if (m.side !== undefined && !['staged', 'unstaged', 'untracked', 'conflict'].includes(String(m.side)))
     throw new Error('INVALID_REQUEST');
   if (

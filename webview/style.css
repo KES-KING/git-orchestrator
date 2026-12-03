@@ -482,6 +482,38 @@ footer {
 .commit-split .icon-button:hover {
   background: var(--vscode-button-hoverBackground, #026ec1);
 }
+.file-group-header {
+  display: flex;
+  align-items: center;
+  padding-inline-end: 8px;
+}
+.file-group-header h3 {
+  flex: 1;
+  min-width: 0;
+}
+.file-group-header > .icon-button {
+  flex: none;
+  color: var(--muted);
+}
+.selection-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--vscode-textLink-foreground, var(--text));
+  padding: 1px 5px;
+}
+.file.selected,
+.file.selected:hover,
+.file.selected:focus-within {
+  background: var(--vscode-list-activeSelectionBackground, var(--selected));
+  color: var(--vscode-list-activeSelectionForeground, var(--text));
+}
+.file-group .file-link {
+  user-select: none;
+}
+.commit-split > .push-primary {
+  border-radius: 2px;
+}
 .file-group h3 {
   font-size: 0.93em;
   padding: 0 5px;

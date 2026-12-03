@@ -194,12 +194,105 @@ async function fileIconWorkflow(frame, options) {
   }
   for (const button of buttons) await button.waitFor({ state: 'detached' });
 }
-async function toolbarWorkflow(page, frame, options, git, confirm) {
+const idle = (frame) =>
+  until(async () => (await frame.locator('main > .sr-only[role="status"]').textContent()) === '');
+
+async function changeListWorkflow(page, frame, options) {
+  await frame.getByRole('button', { name: 'web', exact: true }).click();
+  await frame.getByText('Working tree clean', { exact: true }).waitFor();
+  const root = path.join(options.workspace, 'web'),
+    tracked = path.join(root, 'readme.txt');
+  const git = async (...args) =>
+    (await promisify(execFile)('git', args, { cwd: root, env: options.env })).stdout.trim();
+  const working = frame.getByRole('region', { name: 'Unstaged changes', exact: true }),
+    staged = frame.getByRole('region', { name: 'Staged changes', exact: true });
+  const row = (group, name) =>
+    group.locator('.file').filter({ has: frame.getByRole('button', { name, exact: true }) });
+  const restore = async (group) => {
+    const item = row(group, 'readme.txt');
+    await item.hover();
+    await item.getByRole('button', { name: 'Restore deleted file', exact: true }).click();
+    await idle(frame);
+  };
+  const original = await fs.readFile(tracked);
+  await fs.writeFile(tracked, 'previously staged\n');
+  await git('add', 'readme.txt');
+  await fs.unlink(tracked);
+  await restore(working);
+  assert.equal(await fs.readFile(tracked, 'utf8'), 'previously staged\n');
+  assert.equal(await git('show', ':readme.txt'), 'previously staged');
+  await git('rm', '-f', '--', 'readme.txt');
+  await restore(staged);
+  assert.deepEqual(await fs.readFile(tracked), original);
+  await frame.getByText('Working tree clean', { exact: true }).waitFor();
+  console.log('INSTALLED_RESTORE_INDEX_AND_HEAD_OK');
+
+  const names = Array.from('abcdef', (c) => 'select-' + c + '.txt');
+  await Promise.all(names.map((name) => fs.writeFile(path.join(root, name), name)));
+  const link = (name) => working.getByRole('button', { name, exact: true });
+  await link(names[5]).waitFor();
+  const tabs = page.locator('.tabs-container .tab'),
+    before = await tabs.count();
+  const toggle = process.platform === 'darwin' ? 'Meta' : 'Control';
+  await link(names[0]).click({ modifiers: [toggle] });
+  await link(names[2]).click({ modifiers: [toggle] });
+  await link(names[2]).click({ modifiers: [toggle] });
+  assert.equal(await link(names[2]).getAttribute('aria-pressed'), 'false');
+  await link(names[2]).click({ modifiers: [toggle] });
+  await link(names[4]).click({ modifiers: [toggle, 'Shift'] });
+  assert.equal(await working.locator('.file-link[aria-pressed="true"]').count(), 4);
+  await link(names[4]).click({ modifiers: ['Shift'] });
+  assert.equal(await working.locator('.file-link[aria-pressed="true"]').count(), 3);
+  assert.equal(await tabs.count(), before);
+  if (process.env.GO_QA_DIR)
+    await page
+      .locator('.part.sidebar')
+      .screenshot({ path: path.join(process.env.GO_QA_DIR, 'changes-selection.png') });
+  await working.locator('.file-group-header').getByRole('button', { name: 'Stage 3 selected files' }).click();
+  await until(async () => (await git('diff', '--cached', '--name-only')) === names.slice(2, 5).join('\n'));
+  await staged.getByRole('button', { name: names[2], exact: true }).click({ modifiers: [toggle] });
+  await staged.getByRole('button', { name: names[4], exact: true }).click({ modifiers: [toggle] });
+  await row(staged, names[4]).getByRole('button', { name: names[4], exact: true }).click({ button: 'right' });
+  await frame.getByRole('menuitem', { name: 'Unstage 2 selected files' }).click();
+  await until(async () => (await git('diff', '--cached', '--name-only')) === names[3]);
+  await idle(frame);
+  const message = frame.getByRole('textbox', { name: 'Commit message' });
+  const commit = frame.locator('.commit-split').getByRole('button', { name: 'Commit', exact: true });
+  await message.fill('Partial delivery');
+  await commit.click();
+  await until(async () => (await git('log', '-1', '--format=%s')) === 'Partial delivery');
+  await until(async () => (await message.inputValue()) === '');
+  await idle(frame);
+  assert.equal(await frame.locator('.changes button[aria-label="Push"], .push-primary').count(), 0);
+  await working.getByRole('button', { name: 'Stage All Changes', exact: true }).click();
+  await working.waitFor({ state: 'detached' });
+  await idle(frame);
+  assert.equal(await frame.locator('.push-primary').count(), 0);
+  await message.fill('Finish delivery');
+  await commit.click();
+  const push = frame.getByRole('button', { name: 'Push (2)', exact: true });
+  await push.waitFor();
+  await idle(frame);
+  if (process.env.GO_QA_DIR)
+    await page
+      .locator('.part.sidebar')
+      .screenshot({ path: path.join(process.env.GO_QA_DIR, 'changes-push-count.png') });
+  await push.click();
+  await commit.waitFor();
+  assert.equal(await git('rev-list', '--count', '@{u}..HEAD'), '0');
+  const server = await promisify(execFile)('git', ['rev-parse', 'main'], {
+    cwd: path.join(options.sandbox, 'toolbar-remote.git'),
+    env: options.env,
+  });
+  assert.equal(server.stdout.trim(), await git('rev-parse', 'HEAD'));
+  assert.equal(await page.getByRole('button', { name: /Execute reviewed plan/i }).count(), 0);
+  console.log('INSTALLED_CTRL_SHIFT_STAGE_ALL_PARTIAL_COMMIT_PUSH_TWO_OK');
+}
+async function toolbarWorkflow(page, frame, options, git) {
   const selected = (name) => frame.getByRole('button', { name: 'Switch branch · ' + name, exact: true });
   const switchBranch = async (from, to) => {
     await selected(from).click();
     await frame.getByRole('menuitemradio', { name: to, exact: true }).click();
-    await confirm();
     await selected(to).waitFor();
     assert.equal((await git('branch', '--show-current')).stdout.trim(), to);
   };
@@ -211,19 +304,18 @@ async function toolbarWorkflow(page, frame, options, git, confirm) {
   const remote = path.join(options.sandbox, 'toolbar-remote.git');
   const server = (...args) => promisify(execFile)('git', args, { cwd: remote, env: options.env });
   const matches = async () => (await server('rev-parse', 'main')).stdout.trim() === head;
-  await frame.getByRole('button', { name: 'Push', exact: true }).click();
-  await confirm();
+  await frame.getByRole('button', { name: 'Push (1)', exact: true }).click();
   await until(matches);
+  await idle(frame);
   await frame.getByRole('button', { name: 'Fetch', exact: true }).click();
-  await confirm();
+  await idle(frame);
   await frame.getByRole('button', { name: 'Pull', exact: true }).click();
   await page.locator('.quick-input-widget .monaco-list-row').filter({ hasText: 'ff-only' }).first().click();
-  await confirm();
+  await idle(frame);
   await server('update-ref', 'refs/heads/main', 'refs/heads/demo/topic');
   assert.equal(await matches(), false);
   await frame.getByRole('button', { name: 'Change actions' }).click();
   await frame.getByRole('menuitem', { name: 'Force push with lease…' }).click();
-  await confirm();
   await until(matches);
   console.log('SIDEBAR_BRANCH_GRAPH_FETCH_PULL_PUSH_LEASE_OK');
 }
@@ -238,19 +330,12 @@ async function keyboardWorkflow(page, frame, options, theme) {
   await file.focus();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
-  const confirm = () =>
-    page
-      .getByRole('button', { name: /Execute reviewed plan/i })
-      .first()
-      .click();
-  await confirm();
   await frame.getByRole('region', { name: 'Staged changes', exact: true }).waitFor();
   const message = frame.getByLabel('Commit message', { exact: true });
   await frame.getByRole('button', { name: 'Generate commit message' }).click();
   await until(async () => (await message.inputValue()) === 'Add keyboard-' + theme + '.txt');
   await message.fill('Sidebar commit ' + theme);
   await message.press('Control+Enter');
-  await confirm();
   await until(
     async () =>
       (
@@ -262,7 +347,7 @@ async function keyboardWorkflow(page, frame, options, theme) {
   await until(async () => (await message.inputValue()) === '');
   if (theme === 'dark') {
     const git = (...args) => promisify(execFile)('git', args, { cwd: web, env: options.env });
-    await toolbarWorkflow(page, frame, options, git, confirm);
+    await toolbarWorkflow(page, frame, options, git);
   }
   await frame.getByRole('button', { name: 'api', exact: true }).press('Enter');
   await frame.getByRole('button', { name: 'Initial api', exact: true }).waitFor();
@@ -273,11 +358,6 @@ export async function desktopChecks(options) {
     await frame.getByRole('button', { name: 'api', exact: true }).click();
     await frame.getByLabel('Commit message', { exact: true }).fill('persist after closing VS Code');
     if (process.env.GO_TEST_ATSPI !== '1') await fileIconWorkflow(frame, options);
-    const review = () =>
-      page
-        .getByRole('button', { name: /Execute reviewed plan/i })
-        .first()
-        .click({ timeout: 12000 });
     const stage = frame.locator('.file').getByRole('button', { name: 'Stage files', exact: true });
     if (process.env.GO_TEST_ATSPI === '1') {
       await stage.focus();
@@ -285,11 +365,9 @@ export async function desktopChecks(options) {
     }
     await frame.locator('.file-link').first().hover();
     await stage.click();
-    await review();
     const staged = frame.getByRole('region', { name: 'Staged changes', exact: true });
     await staged.locator('.file-link').hover();
     await staged.getByRole('button', { name: 'Unstage files', exact: true }).click();
-    await review();
     await frame.getByRole('region', { name: 'Unstaged changes', exact: true }).waitFor();
     await frame.getByRole('button', { name: 'Change actions' }).click();
     await frame.getByRole('menuitem', { name: 'Operations' }).click();
@@ -298,7 +376,8 @@ export async function desktopChecks(options) {
       .filter({ hasText: /Stage files · Succeeded/ })
       .waitFor();
     await frame.getByRole('button', { name: 'Close', exact: true }).click();
-    console.log('DESKTOP_NATIVE_REVIEW_STAGE_UNSTAGE_OK');
+    console.log('DESKTOP_DIRECT_STAGE_UNSTAGE_OK');
+    await changeListWorkflow(page, frame, options);
     await keyboardWorkflow(page, frame, options, 'dark');
   });
   if (process.env.GO_QA_DIR && process.env.GO_TEST_ATSPI !== '1') {

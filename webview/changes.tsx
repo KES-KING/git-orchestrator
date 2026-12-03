@@ -1,109 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  context,
-  sameContext,
-  send,
-  type Model,
-  type Summary,
-  type T,
-  type Act,
-  type FileRow,
-} from './model';
-import { FileIcon, useIconFonts } from './file-icon';
+import { context, sameContext, send, type Model, type Summary, type T, type Act } from './model';
+import { useIconFonts } from './file-icon';
 import { Icon, IconButton, Menu, Section } from './controls';
 
-function FileGroup({
-  label,
-  files,
-  total,
-  staged,
-  t,
-  act,
-}: {
-  label: string;
-  files: FileRow[];
-  total: number;
-  staged: boolean;
-  t: T;
-  act: Act;
-}) {
-  const [expanded, setExpanded] = useState(true);
-  return (
-    <section className="file-group" aria-label={label}>
-      <h3>
-        <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          <Icon name={expanded ? 'chevron-down' : 'chevron-right'} />
-          {label} <small>{total}</small>
-        </button>
-      </h3>
-      {expanded &&
-        files.map((f) => {
-          const side = staged ? 'staged' : f.conflict ? 'conflict' : f.untracked ? 'untracked' : 'unstaged';
-          const invoke = (a: string) => act(a, { selection: [f.id], side });
-          const stage = staged ? 'unstage' : 'stage',
-            parts = f.label.split('/'),
-            name = parts.pop();
-          const status = f.conflict ? 'U' : f.untracked ? '?' : f.xy[staged ? 0 : 1];
-          const items = [
-            stage,
-            ...(f.conflict ? ['editFile'] : [staged ? 'unstageLines' : 'stageLines']),
-            'fileHistory',
-          ].map((k) => ({ label: t(k), run: () => invoke(k) }));
-          const showMenu = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('.menu-trigger')?.click();
-          return (
-            <div
-              className="file"
-              key={f.id}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                showMenu(e.currentTarget);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
-                  e.preventDefault();
-                  showMenu(e.currentTarget);
-                }
-              }}
-            >
-              <button
-                className="file-link"
-                aria-label={f.label}
-                title={f.label}
-                onClick={() => invoke('diff')}
-              >
-                <FileIcon mark={f.icon} />
-                <span>{name}</span>
-                <small>{parts.join('/')}</small>
-              </button>
-              <div className="row-actions">
-                <IconButton name={staged ? 'remove' : 'add'} label={t(stage)} onClick={() => invoke(stage)} />
-                <Menu label={t('fileMenu')} items={items} />
-              </div>
-              <code className={'file-status status-' + status}>{status}</code>
-            </div>
-          );
-        })}
-    </section>
-  );
-}
+import { FileGroup, type FileSelection } from './change-files';
+import { groupFiles } from '../src/change-groups';
 export function Changes({
   m,
   r,
   t,
   act,
   showJobs,
+  busy,
 }: {
   m: Model;
   r?: Summary;
   t: T;
   act: Act;
   showJobs: () => void;
+  busy: boolean;
 }) {
   const [text, setText] = useState(m.draft),
     [files, setFiles] = useState(m.files),
     [loading, setLoading] = useState(false);
+  const [selection, setSelection] = useState<FileSelection>();
   useIconFonts(m.iconFonts, m.iconRevision);
   const repaint = useRef(new Set<string>());
+  const fileSnapshot = useRef(m.snapshot);
+  const visibleFiles = fileSnapshot.current === m.snapshot ? files : m.files;
   const loaded = useRef(files.length);
   loaded.current = files.length;
   const previousTheme = useRef(m.iconRevision);
@@ -124,6 +48,7 @@ export function Changes({
     generation.current = send('generateMessage', context(m));
   };
   useEffect(() => {
+    fileSnapshot.current = m.snapshot;
     setFiles(m.files);
     setLoading(false);
     pending.current = '';
@@ -186,14 +111,13 @@ export function Changes({
     return () => window.removeEventListener('message', listen);
   }, [m.repo, m.snapshot, m.generation, m.iconRevision]);
   const groups = [
-    { label: 'conflict', key: 'conflict', files: files.filter((f) => f.conflict) },
-    { label: 'stagedGroup', key: 'staged', files: files.filter((f) => f.staged && !f.conflict) },
-    {
-      label: 'workingGroup',
-      key: 'working',
-      files: files.filter((f) => !f.conflict && (f.unstaged || f.untracked)),
-    },
+    { label: 'conflict', key: 'conflict', side: 'conflict' },
+    { label: 'stagedGroup', key: 'staged', side: 'staged' },
+    { label: 'workingGroup', key: 'working', side: 'unstaged' },
   ] as const;
+  const clean = !!r && !r.count && r.op === 'none' && !!m.snapshot;
+  const push = clean && r?.push && r.push.count > 0 ? r.push : undefined;
+  const canPushStaged = !!r?.counts[0] && !r.counts.slice(1).some(Boolean) && !r.ahead && r.op === 'none';
   const canCommit = !!(
     text.trim() &&
     r &&
@@ -202,7 +126,7 @@ export function Changes({
     m.snapshot
   );
   const commit = () => {
-    if (canCommit) act('commit', { text });
+    if (canCommit && !busy) act('commit', { text });
   };
   const menu = ['action', 'restoreBackup'].map((k) => ({
     label: t(k),
@@ -229,17 +153,21 @@ export function Changes({
                   onClick={() => act('pull', { quick: true })}
                 />
               )}
-              <IconButton
-                name="repo-push"
-                label={t('pushButton')}
-                onClick={() => act('push', { quick: true })}
-              />
+              {(r.kind === 'bare' || (clean && !push)) && (
+                <IconButton
+                  name="repo-push"
+                  label={t('pushButton')}
+                  onClick={() => act('push', { quick: true })}
+                />
+              )}
             </div>
           )}
           <Menu
             label={t('changesMenu')}
             items={[
-              ...(r ? [{ label: t('forcePush'), run: () => act('lease', { quick: true }) }] : []),
+              ...(r && (r.kind === 'bare' || clean)
+                ? [{ label: t('forcePush'), run: () => act('lease', { quick: true }) }]
+                : []),
               ...menu,
               { label: t('jobs'), run: showJobs },
             ]}
@@ -288,15 +216,32 @@ export function Changes({
               </small>
             )}
             <div className="commit-split">
-              <button className="primary" disabled={!canCommit} onClick={commit}>
-                <Icon name="check" />
-                {t('commitButton')}
-              </button>
-              <Menu
-                label={t('commitMenu')}
-                icon="chevron-down"
-                items={['amend', 'commitPush'].map((k) => ({ label: t(k), run: () => act(k, { text }) }))}
-              />
+              {push ? (
+                <button
+                  className="primary push-primary"
+                  disabled={busy}
+                  title={push.remote + '/' + push.branch}
+                  onClick={() => act('push', { quick: true })}
+                >
+                  <Icon name="repo-push" />
+                  {t('pushCount').replace('{n}', push.count.toLocaleString(m.language))}
+                </button>
+              ) : (
+                <>
+                  <button className="primary" disabled={!canCommit || busy} onClick={commit}>
+                    <Icon name="check" />
+                    {t('commitButton')}
+                  </button>
+                  <Menu
+                    label={t('commitMenu')}
+                    icon="chevron-down"
+                    items={['amend', ...(canPushStaged ? ['commitPush'] : [])].map((k) => ({
+                      label: t(k),
+                      run: () => act(k, { text }),
+                    }))}
+                  />
+                </>
+              )}
             </div>
           </div>
           {r.op && r.op !== 'none' && (
@@ -314,15 +259,24 @@ export function Changes({
           )}
           <div className="files-scroll">
             {groups.map((group) => {
-              const total = m.fileTotals?.[group.key] ?? group.files.length;
+              const rows = groupFiles(visibleFiles, group.side);
+              const total = m.fileTotals?.[group.key] ?? rows.length;
               return (
                 total > 0 && (
                   <FileGroup
                     key={group.key}
                     {...{ t, act, total }}
                     label={t(group.label)}
-                    files={group.files}
-                    staged={group.key === 'staged'}
+                    group={group.side}
+                    files={rows}
+                    selection={
+                      selection?.group === group.side && selection.snapshot === m.snapshot
+                        ? selection
+                        : undefined
+                    }
+                    select={(ids, anchor) =>
+                      setSelection({ ids, anchor, group: group.side, snapshot: m.snapshot })
+                    }
                   />
                 )
               );
@@ -332,13 +286,13 @@ export function Changes({
                 <Icon name="check" /> {t('noChanges')}
               </p>
             )}
-            {files.length < m.total && (
+            {visibleFiles.length < m.total && (
               <button
                 className="load-more"
                 disabled={loading}
                 onClick={() => {
                   setLoading(true);
-                  pending.current = send('files', { ...context(m), offset: files.length });
+                  pending.current = send('files', { ...context(m), offset: visibleFiles.length });
                 }}
               >
                 {t('loadMore')}

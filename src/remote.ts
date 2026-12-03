@@ -1,5 +1,6 @@
 import * as path from 'node:path';
 import { Git, GitError, endpoint, hash, oidPattern, token } from './git';
+import { fetchTrackingRef } from './push-target';
 import { diagnose } from './diagnostics';
 import type { Snapshot } from './repository';
 import type { Params } from './actions';
@@ -14,6 +15,13 @@ export async function remoteName(g: Git, root: string, value: string) {
 // Toolbar commands use the current branch only when Git names a single target.
 export async function toolbarTarget(g: Git, s: Snapshot, action: string): Promise<Params | undefined> {
   const root = s.repo.root;
+  if (action === 'push' && s.push && s.branch)
+    return {
+      remote: s.push.remote,
+      source: s.branch,
+      target: s.push.branch,
+      ...(s.push.setUpstream ? { upstream: true } : {}),
+    };
   const remotes = await remoteNames(g, root);
   const tracking =
     s.branch && s.upstream
@@ -76,7 +84,8 @@ export interface PushPlan {
   deletion: boolean;
   lease: boolean;
   setUpstream: boolean;
-  urls: { url: string; id: string; expected: string | null; range: string }[];
+  urls: { url: string; id: string; expected: string | null }[];
+  tracking?: { name: string; endpoint: string; before: string };
 }
 export async function pushPlan(
   g: Git,
@@ -97,39 +106,31 @@ export async function pushPlan(
   const urls = [];
   for (const url of await addresses(g, s.repo.root, remote, true)) {
     const expected = await remoteOid(g, s.repo.root, url, ref);
-    let range = expected ?? '∅';
-    if (expected && source) {
-      const counts = await g.run(s.repo.root, [
-        'rev-list',
-        '--left-right',
-        '--count',
-        expected + '...' + source,
-        '--',
-      ]);
-      if (counts.code === 0)
-        range +=
-          '  (−/+ ' +
-          counts.out.toString().trim().replace('\t', ' / ') +
-          ')\n' +
-          (await g.text(s.repo.root, [
-            'log',
-            '--left-right',
-            '--max-count=100',
-            '--oneline',
-            expected + '...' + source,
-            '--',
-          ]));
-      else if (lease && !deletion) throw new Error('FETCH_BEFORE_LEASE');
+    if (expected && source && lease && !deletion) {
+      const known = await g.run(s.repo.root, ['cat-file', '-e', expected + '^{commit}']);
+      if (known.code !== 0) throw new Error('FETCH_BEFORE_LEASE');
     }
-    if (!expected && source)
-      range +=
-        ' → ' +
-        source +
-        '\n' +
-        (await g.text(s.repo.root, ['log', '--max-count=100', '--oneline', source, '--']));
-    urls.push({ url, id: hash(url).slice(0, 16), expected, range });
+    urls.push({ url, id: hash(url).slice(0, 16), expected });
   }
-  return { remote, source, sourceRef, ref, lease, deletion, setUpstream: !!p.upstream, urls };
+  let tracking: PushPlan['tracking'];
+  if (kind === 'branch') {
+    const [fetchUrls, specs] = await Promise.all([
+      addresses(g, s.repo.root, remote, false),
+      g.run(s.repo.root, ['config', '--null', '--get-all', 'remote.' + remote + '.fetch']),
+    ]);
+    const endpoint = urls.find((u) => u.url === fetchUrls[0]);
+    const name = fetchTrackingRef(specs.out.toString().split('\0').filter(Boolean), ref);
+    if (endpoint && name) {
+      const previous = s.refs.find((r) => r.name === name);
+      if (!previous?.symbolic && (!deletion || previous))
+        tracking = {
+          name,
+          endpoint: endpoint.id,
+          before: previous?.oid ?? '0'.repeat(s.repo.objectFormat === 'sha256' ? 64 : 40),
+        };
+    }
+  }
+  return { remote, source, sourceRef, ref, lease, deletion, setUpstream: !!p.upstream, urls, tracking };
 }
 export type RunStep = (
   args: string[],
@@ -214,6 +215,22 @@ export async function send(
       if (e instanceof GitError && e.result.kind === 'cancelled') item.outcome = 'cancelled';
     }
     results.push(item);
+  }
+  // URL-based pushes bypass Git's tracking update. Apply it only for the verified fetch endpoint.
+  const tracking = p.tracking;
+  if (
+    tracking &&
+    tracking.before !== p.source &&
+    results.some((t) => t.endpoint === tracking.endpoint && t.verified && t.outcome === 'succeeded')
+  ) {
+    await g.run(s.repo.root, [
+      'update-ref',
+      '--no-deref',
+      '-m',
+      'git-orchestrator: push',
+      ...(p.deletion ? ['-d', tracking.name] : [tracking.name, p.source]),
+      tracking.before,
+    ]);
   }
   return results;
 }

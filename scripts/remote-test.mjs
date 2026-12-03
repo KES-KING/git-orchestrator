@@ -220,10 +220,6 @@ async function visit(protocol) {
     console.log('REMOTE_TERMINAL_CWD_OK ' + protocol);
     await frame.locator('.file-link').first().hover();
     await frame.locator('.file').getByRole('button', { name: 'Stage files', exact: true }).click();
-    await page
-      .getByRole('button', { name: /Execute reviewed plan/i })
-      .first()
-      .click();
     await frame.getByRole('heading', { name: 'Staged changes 1', exact: true }).waitFor();
     assert.equal(
       (
@@ -233,10 +229,6 @@ async function visit(protocol) {
     );
     await frame.locator('.file-link').first().hover();
     await frame.locator('.file').getByRole('button', { name: 'Unstage files', exact: true }).click();
-    await page
-      .getByRole('button', { name: /Execute reviewed plan/i })
-      .first()
-      .click();
     await frame.getByRole('heading', { name: 'Unstaged changes 1', exact: true }).waitFor();
     await docker('exec', '-w', remotePath, containerId, 'git', 'stash', 'push', '-m', 'remote-test');
     await page.keyboard.press('Control+Shift+p');
@@ -258,10 +250,6 @@ async function visit(protocol) {
       .filter({ hasText: 'Preserve merge structure' })
       .locator('.monaco-list-row')
       .filter({ hasText: /^No$/ })
-      .click();
-    await page
-      .getByRole('button', { name: /Execute reviewed plan/i })
-      .first()
       .click();
     const todo = frame.getByRole('dialog').filter({ hasText: 'Edit the Git rebase todo' });
     await todo.getByRole('combobox').selectOption('reword');
