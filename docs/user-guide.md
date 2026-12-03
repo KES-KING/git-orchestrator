@@ -1,0 +1,50 @@
+# Kullanıcı kılavuzu
+
+## Depo seçimi ve günlük işler
+
+Activity Bar’daki depo satırında adı, branch’i ve değişen dosya sayısını görebilirsiniz. Satırı açın veya sağ tıklayıp işlem ya da terminal seçin. Terminal seçilen worktree kökünde açılır. Terminal komutlarından sonra pencereye döndüğünüzde durum yenilenir.
+
+Yeni repo için **Initialize** ya da **Clone** komutunda üst klasörü seçip yeni bir klasör yolu girin. Hedef varsa içi boş olmalıdır. Manuel ekleme ve workspace köklerinden sınırlı derinlikte keşif desteklenir. Açık bir bare repoda geçmiş, ref ve fetch gibi işlemler kullanılabilir.
+
+Changes ekranında dosya adına tıklamak karşılaştırmayı açar. Staged için HEAD–index, unstaged için index–çalışma kopyası kullanılır. **Blok veya satır hazırla** içinde tek tek satırları veya bütün blokları seçin. Kısmi hazırlama yeni metin dosyalarında da çalışır. Dosya türü, mod değişikliği, rename veya Git LFS işaretçisi satır seçimini engelliyorsa dosya düzeyinde hazırlama kullanın. UTF-8 ile kayıpsız gösterilemeyen POSIX yollarında dosya düzeyi staging ham baytlarla yapılır. Birleşmiş Git kaydı ve ayrı çalışma değişikliği aynı dosya için iki listede görülebilir.
+
+## Geçmişi inceleme ve düzenleme
+
+Geçmiş sayfası 200 commit getirir. Parent kimlikleri, yüklenmemiş bağlantılar ve sığ/kısmi klon bilgisi grafiğe eşlik eder. Ortak taban karşılaştırmasında birden fazla merge-base bulunursa tabanı seçin. Commit kümesi karşılaştırması ulaşılabilen commit’leri, ağaç karşılaştırması dosya farkını gösterir. Ayrıntılarda merge ebeveynini veya combined diff’i seçebilirsiniz.
+
+Aktif çalışma alanı hostu yanıt vermeyi keserse panel son gözlemi korur ve tekrar bağlantıda durumu yeniler. Bu sırada yeni bir Git işlemi gönderilemez.
+
+Rebase için eski tabanı (hariç) ve yeni tabanı girin. Etkileşimli planda Git’in ürettiği sırayı inceleyin. Pick, reword, edit, squash, fixup ve drop satırlarını düzenleyip onaylayın. Merge yapısı korunurken sabit yapısal satırların arasındaki gruplar kendi içinde sıralanabilir. Çekirdek editör serbest exec satırlarını reddeder. Reword ve squash mesajları ayrı editörde açılır. Edit veya çatışma durağında repo durumu yeniden okunur. Çözüm dosyasını kaydedip stage edin, ardından Continue seçin. Skip geçerli commit’i atlar. Abort sırasında çözüm çalışmaları değişebilir. Önceden alınan koruma ref’i commit ucunu saklar. Yeni taban veya oynatılacak commit’ler yok sayılan yerel bir dosyayı etkiliyorsa plan durur. Dosyayı koruyup yeniden inceleyin.
+
+Cherry-pick/revert sırasını OID’lerle girin. Merge commit için ana ebeveyn seçilir. Stash kapsamı tracked, staged, untracked veya ignored olabilir. Stash apply, pop veya drop seçiminde incelenen stash OID’si doğrulanır.
+
+## Fetch, push, worktree ve alt projeler
+
+Pull için ff-only, merge veya rebase seçin. Fetch prune ve tag kapsamını önizlemede okuyun. Push için kaynak branch, remote ve hedef branch’i seçin. Gönderim uçları ayrı doğrulanır. Lease hedefte gözlenen OID’ye bağlıdır. Belirsiz sonuçta önce hedefler tekrar okunur. Toplu gönderimde her repo kendi işlem kaydına sahiptir. Commit gerçekleşip gönderim kesildiyse yeniden deneme bir gönderim önizlemesi açar.
+
+Bir worktree’yi **Başka pencerede aç** komutuyla açabilirsiniz. Kirli veya kilitli hedefler kaldırma işleminde korunur. Alt projenin HEAD’i, üst projenin gitlink’i ve iç değişiklikleri ayrı incelenir. **Kayıtlı gitlink’e güncelle** detached HEAD oluşturabilir. LFS kuruluysa nesne indirmek için **LFS nesnelerini indir** komutunu kullanın. SSH agent, credential helper, hook, imza ve LFS filtreleri seçilen hosttaki Git yapılandırmasını kullanır.
+
+## Kurtarma
+
+Soft reset önceki commit ucunu korur. Mixed/hard reset, discard ve clean incelenen dosyalar için yerel koruma oluşturur. Dosya veya symlink içeriği, mod ve index kaydı yedeğe girer. Desteklenmeyen dosya türü, kapsam veya yazma hatası işlemi durdurur. **Korunan dosyaları ve index kayıtlarını geri yükle** işlemi seçili yedeğin kapsamına uygulanır. Restore öncesinde güncel içerik için de bir yedek alınır. Branch ucuna dönmek için reflog veya koruma ref’inden yeni kurtarma branch’i oluşturun. Yedekler çalışma alanına ait eklenti storage alanındadır. Kurtarma ref’leri Git deposundadır. Doğrulanmış bir yedeği **Kurtarma yedeğini sil** ile kaldırabilirsiniz. Git GC ve lock temizliği otomatik çalışmaz.
+
+## Ayarlar ve gizlilik
+
+| Ayar | Varsayılan ve etkisi |
+| --- | --- |
+| gitOrchestrator.language | auto, en veya tr |
+| gitOrchestrator.gitPath | Host PATH’inde bulunan Git. Özel değer mutlak yol ve kullanıcı/host ayarıdır. Yürütücü ayarları pencere yeniden açıldığında uygulanır. |
+| gitOrchestrator.discoveryDepth / exclude | 3 seviye. Bağımlılık ve derleme klasörleri varsayılan listede bulunur. |
+| gitOrchestrator.autoFetchMinutes / autoFetchRemote | Varsayılan 0 dakika ve boş remote. İkisi de seçilince yalnız belirlenen remote için tags/prune kapalı getirme çalışır. Hata alan depo, kullanıcı başarılı bir fetch yapana veya ayarı değiştirene kadar bekler. |
+| gitOrchestrator.processLimit / timeout | 4 süreç ve 120 saniye. Ağ ve editör bekleme süresini hosta göre artırabilirsiniz. |
+
+Hesap, telemetri veya otomatik log yüklemesi yoktur. Doğal Git ağ işlemleri seçilen remote’u kullanır. İşlem kayıtları yerel olarak 7 gün, en fazla 20 MiB ve 1.200 kayda kadar saklanır. Teşhis dosyasında kullanıcı metinleri, ham komut çıktısı, ref adları ve tam yollar bulunmaz. Önizlenen JSON’u **Bu raporu kaydet** ile dışa aktarın. Günlüğü temizlemek için Command Palette’de **Clear Operation Journal** seçin. Kurtarma yedekleri ayrı saklanır.
+
+## Sorun giderme ve sürüm değişimi
+
+- **STALE_PLAN / STALE_DIFF** görülürse yenileyip aynı dosya, branch veya hedefi tekrar inceleyin.
+- **LOCK** görülürse terminal veya başka penceredeki aktif Git işlemini inceleyin. **OBJECT_UNAVAILABLE** için seçili ref ve shallow/partial durumu ile **Nesne bağlantılarını denetle** çıktısını karşılaştırın.
+- **AUTH / SIGNING / LFS** durumunda **Host ve Git ortamı** ve **LFS durumu** üzerinden doğru yürütücü, agent ve helper ortamını kontrol edin. Kimlik doğrulamasını repoyu barındıran hostta tamamlayın.
+- Çalışma alanı yeniden açıldığında Git işaretleri ve kesilmiş işlem kayıtları uzlaştırılır. Kurtarma için disk üzerindeki mevcut merge/rebase oturumunu inceleyin.
+- Önceki pakete dönmek için aynı profile önceki VSIX dosyasını kurup pencereyi yeniden yükleyin. Git geçmişi ve uzak gönderimler ayrı kalır. Kaldırma komutu `code --uninstall-extension local-preview.git-orchestrator` şeklindedir.
+- Windows, macOS ve uzak ortamların doğrulama durumu kaynak depodaki kabul kaydında izlenir. Tarayıcıya özel vscode.dev ortamında sistem Git yürütücüsü kullanılamaz.

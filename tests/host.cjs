@@ -1,0 +1,90 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs/promises');
+const vscode = require('vscode');
+exports.run = async function () {
+  const ext = vscode.extensions.getExtension('local-preview.git-orchestrator');
+  assert.ok(ext);
+  assert.equal(ext.packageJSON.version, process.env.GO_EXPECT_VERSION);
+  assert.ok(ext.extensionPath.startsWith(process.env.GO_EXTENSIONS));
+  const api = await ext.activate();
+  if (process.env.GO_UPGRADE_STAGE === 'seed') {
+    await api.seed();
+    return;
+  }
+  const roots = await api.repositories();
+  assert.equal(
+    roots.length,
+    2,
+    JSON.stringify({
+      folders: vscode.workspace.workspaceFolders?.map((f) => [f.uri.scheme, f.uri.fsPath]),
+      roots,
+      trusted: vscode.workspace.isTrusted,
+    }),
+  );
+  const a = roots.find((r) => r.name === 'api'),
+    b = roots.find((r) => r.name === 'web');
+  assert.ok(a && b);
+  assert.notEqual(a.id, b.id);
+  if (process.env.GO_UPGRADE_STAGE === 'verify') {
+    assert.equal(
+      a.group,
+      'migration-fixture',
+      'repo ' + a.id + ' groups ' + JSON.stringify(roots.map((r) => r.group)),
+    );
+    assert.equal(a.pin, true);
+  }
+  assert.equal((await api.status(a.id)).files[0].label, 'readme.txt');
+  assert.equal((await api.status(b.id)).files.length, 0);
+  const commands = await vscode.commands.getCommands(true);
+  for (const c of [
+    'open',
+    'refresh',
+    'clone',
+    'init',
+    'operation',
+    'terminal',
+    'export',
+    'batchFetch',
+    'batchPush',
+  ])
+    assert.ok(commands.includes('gitOrchestrator.' + c));
+  await vscode.commands.executeCommand('gitOrchestrator.open');
+  const deadline = Date.now() + 10000;
+  const visible = () =>
+    vscode.window.tabGroups.all.flatMap((g) => g.tabs).some((tab) => tab.label === 'Git Orchestrator');
+  while (!visible() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+  assert.ok(visible(), 'Webview editor did not open');
+  await vscode.commands.executeCommand('gitOrchestrator.refresh');
+  assert.equal((await api.repositories()).length, 2);
+  if (!process.env.GO_UPGRADE_STAGE) {
+    const probe = path.join(b.path, 'orchestrator-terminal-probe.txt');
+    await vscode.commands.executeCommand('gitOrchestrator.terminal', { repo: { id: b.id } });
+    const terminal = vscode.window.terminals.find((item) => item.name === 'Git · web');
+    assert.ok(terminal, 'Repository terminal did not open');
+    try {
+      assert.equal(terminal.creationOptions.cwd.fsPath, b.path);
+      terminal.sendText('git ls-files > orchestrator-terminal-probe.txt');
+      const end = Date.now() + 20000;
+      while (Date.now() < end && (await api.repositories()).find((r) => r.id === b.id).count === 0)
+        await new Promise((r) => setTimeout(r, 180));
+      assert.equal((await api.repositories()).find((r) => r.id === b.id).count, 1);
+      assert.equal((await fs.readFile(probe)).toString().replace(/\0/g, '').includes('readme.txt'), true);
+      assert.ok(!(await fs.stat(path.join(a.path, 'orchestrator-terminal-probe.txt')).catch(() => false)));
+      console.log('REPO_TERMINAL_CWD_WATCH_OK');
+    } finally {
+      terminal.dispose();
+      await fs.rm(probe, { force: true });
+    }
+  }
+  if (process.env.GO_UI_GATE) {
+    await fs.writeFile(path.join(process.env.GO_UI_GATE, 'ready'), '');
+    const end = Date.now() + 75000;
+    while (Date.now() < end) {
+      if (await fs.stat(path.join(process.env.GO_UI_GATE, 'done')).catch(() => false)) break;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    assert.ok(await fs.stat(path.join(process.env.GO_UI_GATE, 'done')).catch(() => false), 'UI timed out');
+  }
+  console.log('INSTALLED_HOST_OK ' + vscode.version + ' repos=' + roots.length);
+};

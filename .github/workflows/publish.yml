@@ -1,0 +1,56 @@
+name: Publish reviewed VSIX
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful verification run on the release commit
+        type: string
+        required: true
+      sha256:
+        description: Approved SHA-256 of the tested VSIX
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: marketplace
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Match successful verification to this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
+            jq -e --arg sha "$GITHUB_SHA" '.head_sha == $sha and .conclusion == "success" and .path == ".github/workflows/verify.yml" and .event != "pull_request"'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          name: git-orchestrator-vsix
+          path: artifacts/
+      - name: Verify authorized artifact and publisher
+        env:
+          EXPECTED: ${{ inputs.sha256 }}
+          PUBLISHER: ${{ vars.MARKETPLACE_PUBLISHER }}
+        run: |
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          echo "$EXPECTED  artifacts/git-orchestrator.vsix" | sha256sum --check
+          test -n "$PUBLISHER"
+          test "$PUBLISHER" != local-preview
+          unzip -p artifacts/git-orchestrator.vsix extension/package.json |
+            jq -e --arg publisher "$PUBLISHER" '.publisher == $publisher and .name == "git-orchestrator"'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx --no-install vsce publish --oidc --packagePath artifacts/git-orchestrator.vsix

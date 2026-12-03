@@ -1,0 +1,49 @@
+name: Verify extension
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run package
+      - run: npm run benchmark
+      - uses: actions/upload-artifact@v4
+        with:
+          name: git-orchestrator-vsix
+          path: artifacts/
+  installed-host:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        vscode: ['1.96.0', stable]
+    runs-on: ${{ matrix.os }}
+    env:
+      GO_VSCODE_VERSION: ${{ matrix.vscode }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: git-orchestrator-vsix
+          path: artifacts/
+      - run: npm test
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:host
+        env:
+          GO_HOST_UI: '1'
+      - if: runner.os != 'Linux'
+        run: npm run test:host

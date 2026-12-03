@@ -1,0 +1,148 @@
+import { actions } from './actions';
+export const extra = [
+  'timeline',
+  'allRefs',
+  'diff',
+  'fileHistory',
+  'editFile',
+  'compare',
+  'detail',
+  'check',
+  'reflog',
+  'fsck',
+  'identity',
+  'lfsInfo',
+  'subInfo',
+  'worktreeOpen',
+  'worktreeList',
+  'stashList',
+  'action',
+  'terminal',
+  'pin',
+  'group',
+  'refresh',
+  'export',
+  'clear',
+  'add',
+  'init',
+  'clone',
+  'batchFetch',
+  'batchPush',
+  'retry',
+] as const;
+export interface Request {
+  v: 1;
+  id: string;
+  type: 'ping' | 'ready' | 'select' | 'act' | 'draft' | 'view' | 'history' | 'files' | 'cancel' | 'editor';
+  repo?: string;
+  snapshot?: string;
+  generation?: number;
+  action?: string;
+  selection?: string[];
+  side?: string;
+  ref?: string;
+  text?: string;
+  offset?: number;
+  query?: Record<string, string>;
+  job?: string;
+  editId?: string;
+  rows?: { oid: string; verb: string }[];
+}
+const keys: Record<Request['type'], string[]> = {
+  ping: [],
+  ready: [],
+  select: ['repo'],
+  view: ['repo', 'snapshot', 'generation', 'text'],
+  act: ['repo', 'snapshot', 'generation', 'action', 'selection', 'side', 'ref', 'job'],
+  draft: ['repo', 'snapshot', 'generation', 'text'],
+  history: ['repo', 'snapshot', 'generation', 'query', 'offset'],
+  files: ['repo', 'snapshot', 'generation', 'offset'],
+  cancel: ['repo', 'snapshot', 'generation', 'job'],
+  editor: ['editId', 'text', 'rows'],
+};
+export function parseRequest(x: unknown): Request {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) throw new Error('INVALID_REQUEST');
+  const m = x as Record<string, unknown>;
+  if (
+    m.v !== 1 ||
+    typeof m.id !== 'string' ||
+    !/^[\w-]{1,80}$/.test(m.id) ||
+    typeof m.type !== 'string' ||
+    !Object.hasOwn(keys, m.type)
+  )
+    throw new Error('INVALID_REQUEST');
+  if (Object.keys(m).some((k) => !['id', 'v', 'type', ...keys[m.type as Request['type']]].includes(k)))
+    throw new Error('INVALID_REQUEST');
+  if (JSON.stringify(m).length > 300000) throw new Error('MESSAGE_LIMIT');
+  for (const k of ['repo', 'snapshot'])
+    if (m[k] !== undefined && (typeof m[k] !== 'string' || !/^([a-f0-9]{64})?$/.test(m[k] as string)))
+      throw new Error('INVALID_REQUEST');
+  if (!['ping', 'ready', 'editor'].includes(m.type) && typeof m.repo !== 'string')
+    throw new Error('INVALID_REQUEST');
+  if (
+    !['ping', 'ready', 'editor', 'select'].includes(m.type) &&
+    (typeof m.snapshot !== 'string' || !Number.isSafeInteger(m.generation))
+  )
+    throw new Error('INVALID_REQUEST');
+  if (m.type === 'view' && !['repos', 'changes', 'refs', 'history', 'jobs'].includes(String(m.text)))
+    throw new Error('INVALID_REQUEST');
+  if (
+    m.type === 'act' &&
+    (typeof m.action !== 'string' ||
+      (!(actions as readonly string[]).includes(m.action) &&
+        !(extra as readonly string[]).includes(m.action)))
+  )
+    throw new Error('INVALID_ACTION');
+  if (
+    m.selection !== undefined &&
+    (!Array.isArray(m.selection) ||
+      m.selection.length > 500 ||
+      m.selection.some((i) => typeof i !== 'string' || !/^[a-f0-9]{64}$/.test(i)))
+  )
+    throw new Error('INVALID_SELECTION');
+  if (m.side !== undefined && !['staged', 'unstaged', 'untracked', 'conflict'].includes(String(m.side)))
+    throw new Error('INVALID_REQUEST');
+  if (m.ref !== undefined && (typeof m.ref !== 'string' || m.ref.length > 2048 || /[\x00-\x1f]/.test(m.ref)))
+    throw new Error('INVALID_REF');
+  if (
+    (m.text !== undefined || m.type === 'draft') &&
+    (typeof m.text !== 'string' || m.text.length > 65536 || m.text.includes('\0'))
+  )
+    throw new Error('INVALID_TEXT');
+  if (
+    m.offset !== undefined &&
+    (!Number.isSafeInteger(m.offset) || Number(m.offset) < 0 || Number(m.offset) > 10000000)
+  )
+    throw new Error('INVALID_PAGE');
+  if (
+    m.query !== undefined &&
+    (!m.query ||
+      typeof m.query !== 'object' ||
+      Object.entries(m.query).some(
+        ([k, v]) =>
+          !['author', 'ref', 'path', 'since', 'until', 'message'].includes(k) ||
+          typeof v !== 'string' ||
+          v.length > 2048 ||
+          v.includes('\0'),
+      ))
+  )
+    throw new Error('INVALID_QUERY');
+  for (const k of ['job', 'editId'])
+    if (m[k] !== undefined && (typeof m[k] !== 'string' || !/^[a-f0-9-]{36}$/.test(m[k] as string)))
+      throw new Error('INVALID_REQUEST');
+  if (
+    m.rows !== undefined &&
+    (!Array.isArray(m.rows) ||
+      m.rows.length > 2000 ||
+      m.rows.some(
+        (r) =>
+          !r ||
+          typeof r !== 'object' ||
+          Object.keys(r).some((k) => !['oid', 'verb'].includes(k)) ||
+          !/^([a-f0-9]{40}|[a-f0-9]{64})$/.test(r.oid) ||
+          !['pick', 'edit', 'reword', 'squash', 'fixup', 'drop'].includes(r.verb),
+      ))
+  )
+    throw new Error('INVALID_TODO');
+  return m as unknown as Request;
+}

@@ -1,0 +1,10 @@
+**/*
+!dist/**
+!media/**
+!package.json
+!package.nls*.json
+!LICENSE
+!README.md
+!CHANGELOG.md
+!THIRD_PARTY_NOTICES.md
+!docs/user-guide.md

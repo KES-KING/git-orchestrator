@@ -1,0 +1,345 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: var(--vscode-foreground, #d6d8db);
+  background: var(--vscode-editor-background, #202126);
+  font: var(--vscode-font-size, 14px)/1.5 var(--vscode-font-family, system-ui);
+  color-scheme: light dark;
+}
+main {
+  max-width: 1320px;
+  margin: auto;
+  padding: 22px clamp(12px, 3vw, 44px) 44px;
+}
+header,
+.section-title,
+.toolbar,
+.tools,
+.pager,
+nav,
+.repo > div,
+.file,
+.refs li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+header,
+.section-title {
+  justify-content: space-between;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0.35em 0;
+}
+h1 {
+  font-size: 1.6rem;
+  letter-spacing: -0.03em;
+}
+h2 {
+  font-size: 1.35rem;
+}
+h3 {
+  font-size: 1rem;
+}
+h3 span,
+.meta,
+small,
+.path,
+.context,
+.metric,
+.repo p {
+  color: var(--vscode-descriptionForeground, #aeb4bc);
+}
+.context span {
+  padding: 0 0.3em;
+}
+.meta,
+.path,
+.context,
+li,
+summary,
+code {
+  overflow-wrap: anywhere;
+}
+nav {
+  gap: 0.25em;
+  padding: 0.7em 0 0;
+  margin: 0.6em 0 1.2em;
+  border-bottom: 1px solid var(--vscode-panel-border, #60646a);
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  max-width: 100%;
+}
+button,
+select {
+  cursor: pointer;
+}
+button {
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 3px;
+  background: var(--vscode-button-secondaryBackground, #454951);
+  color: var(--vscode-button-secondaryForeground, inherit);
+  padding: 0.27em 0.68em;
+}
+button:hover {
+  background: var(--vscode-button-secondaryHoverBackground, #545963);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+nav button {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 0.55em 0.75em;
+}
+nav button[aria-current] {
+  border-bottom-color: var(--vscode-focusBorder, #ed8159);
+  font-weight: 650;
+}
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #64a6ff);
+  outline-offset: 2px;
+}
+.toolbar,
+.tools,
+.pager,
+.filters,
+.meta {
+  margin: 0.7em 0;
+}
+.tools {
+  gap: 0.35em;
+}
+.repo-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 0.7em;
+}
+.repo,
+section,
+.job,
+aside,
+.diagnosis {
+  padding: 0.8em 1em;
+  border: 1px solid var(--vscode-panel-border, #595e68);
+  border-radius: 4px;
+  min-width: 0;
+}
+.repo.selected {
+  border-inline-start: 3px solid var(--vscode-focusBorder, #e68b59);
+}
+.repo-link,
+.path-link,
+.refs button {
+  background: transparent;
+  color: var(--vscode-textLink-foreground, #8cbcff);
+  padding: 0.12em 0;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.repo-link {
+  font-weight: 650;
+  font-size: 1.08em;
+}
+.branch,
+code {
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+.branch {
+  font-size: 0.92em;
+}
+.metric {
+  display: inline-block;
+  margin-inline-end: 0.8em;
+}
+.metric b {
+  color: var(--vscode-foreground);
+}
+input,
+select,
+textarea {
+  background: var(--vscode-input-background, #34363d);
+  color: var(--vscode-input-foreground, inherit);
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #666));
+  padding: 0.35em 0.5em;
+  border-radius: 3px;
+}
+textarea,
+.block {
+  display: block;
+  width: 100%;
+}
+textarea {
+  resize: vertical;
+}
+.filters {
+  display: flex;
+  align-items: end;
+  gap: 0.5em;
+  flex-wrap: wrap;
+}
+.filters label {
+  display: grid;
+  gap: 0.2em;
+  max-width: 15em;
+  flex: 1 1 8em;
+}
+.filters input {
+  min-width: 0;
+  width: 100%;
+}
+.block {
+  margin-top: 1.1em;
+}
+.file {
+  padding: 0.3em 0;
+  border-top: 1px solid var(--vscode-panel-border, #555);
+}
+.file .tools {
+  margin: 0 0 0 auto;
+}
+.file .path-link {
+  min-width: 5em;
+}
+.section-title select {
+  max-width: min(100%, 24em);
+}
+section,
+.job,
+aside {
+  margin: 0.6em 0;
+}
+.refs,
+.job ol {
+  padding-inline-start: 1.25em;
+}
+.refs li {
+  border-bottom: 1px solid var(--vscode-panel-border, #555);
+  padding: 0.3em 0;
+}
+.job small,
+.commit small {
+  display: block;
+}
+.job summary {
+  cursor: pointer;
+}
+.notice,
+aside {
+  border-inline-start: 3px solid var(--vscode-editorWarning-foreground, #f4b95e);
+  padding: 0.45em 0.7em;
+}
+.graph-list {
+  max-height: min(65vh, 660px);
+  overflow: auto;
+}
+.commit {
+  display: flex;
+  gap: 0.55em;
+  height: 64px;
+  align-items: center;
+  border-bottom: 1px solid var(--vscode-panel-border, #555);
+}
+.commit > div {
+  min-width: 0;
+}
+.commit button,
+.commit small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  line-height: 1.2;
+}
+.commit svg {
+  flex-shrink: 0;
+  stroke: var(--vscode-charts-blue, #62a5e7);
+  fill: none;
+}
+.commit circle {
+  fill: var(--vscode-editor-background, #202126);
+  stroke-width: 2;
+}
+.commit button {
+  display: inline-block;
+  vertical-align: middle;
+}
+.spacer {
+  display: block;
+}
+.pager {
+  justify-content: flex-end;
+}
+dialog {
+  background: var(--vscode-editorWidget-background, #30343a);
+  color: inherit;
+  border: 1px solid var(--vscode-focusBorder, #7396bd);
+  max-width: min(52em, 94vw);
+  width: 90%;
+  max-height: 86vh;
+}
+dialog::backdrop {
+  background: #0008;
+}
+dialog li {
+  margin: 0.4em 0;
+}
+dialog button,
+dialog select {
+  margin: 0.15em;
+}
+.vscode-high-contrast button,
+.vscode-high-contrast-light button {
+  border: 1px solid currentColor;
+}
+@media (max-width: 550px) {
+  main {
+    padding: 12px;
+  }
+  .file .tools {
+    width: 100%;
+    margin: 0;
+  }
+  .section-title {
+    align-items: start;
+  }
+  .commit small {
+    font-size: 0.77em;
+  }
+  .commit {
+    gap: 0.25em;
+  }
+  nav {
+    gap: 0;
+  }
+  nav button {
+    padding: 0.4em;
+  }
+  .toolbar input {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+  }
+}

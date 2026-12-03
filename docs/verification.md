@@ -1,0 +1,76 @@
+# Git Orchestrator doğrulama ve kabul kaydı
+
+3 Aralık 2026 tarihinde aynı `local-preview.git-orchestrator@0.9.0` VSIX’i temiz Linux profillerinde ve iki uzak workspace türünde çalıştırıldı. Bölüm 27’deki Windows, macOS, WSL2 ve yayın sahibi kabulü açık olduğu için dağıtım **yerel önizleme** durumundadır. [35 gereksinimin uygulama ve test eşleştirmesi](traceability.md) · [Kullanım ve sınırlamalar](user-guide.md)
+
+## Teslim edilen paket
+
+| Alan | Değer |
+| --- | --- |
+| Paket | `artifacts/git-orchestrator.vsix` |
+| SHA-256 | `457096f5bd6997c99b492df61747acd964b92a3a02965a30764308af8091f50a` |
+| Üzerinde çalışılan kaynak HEAD | `c3fb6719144a83cfa74edca360cc4649aea73c1253fcfd54784f56a39d727ab4` |
+| Paket girdilerinin SHA-256 değeri | `46b51f96818f3c5ef34450a0c27fdd51d59547feeae7aa4bba15bc799cf31364` |
+| Paket içeriği | 17 dosya. Host ve webview bundle’ları, editör ve askpass yardımcıları, iki dil, ikonlar, kılavuz ve lisanslar. |
+| Derleme ortamı | Node.js 26.13.0, npm 11.20.0, esbuild 0.28.2, VSCE 4.1.1 ve kilit dosyasındaki bağımlılıklar. |
+| Destek tabanı | Manifest ve VS Code tipleri 1.96.0, Git 2.43.0. Yerel önizleme kimliğiyle kurulur. |
+
+Kaynak değişiklikleri çalışma ağacındadır. HEAD tek başına teslim edilen kodu tanımlamaz. `artifacts/build-record.json` kaynak girdilerinin özetini, çalışma ağacının durumunu ve VSIX içindeki her dosyanın özetini tutar. Doğrulamada arşiv içindeki kod/ikonlar derleme çıktılarıyla bayt düzeyinde eşleştirildi, yardımcı dosya izni kontrol edildi. Özgün şartname ve marka paketinin kendi `MANIFEST.sha256` doğrulaması da geçti. [Paket denetimi](../scripts/verify-package.mjs)
+
+## Çalıştırılan doğrulamalar
+
+| Ortam | Sonuç |
+| --- | --- |
+| Ubuntu 24.04.5 x86_64, sistem Git 2.43.0, LFS kurulu değil | 40 test geçti. Eksik LFS filtresiyle ham dosya stage işlemi durdu. LFS aktarım dalı diğer iki ortamda çalıştı. |
+| Aynı Linux host, ayrı Git 2.56.1 ve Git LFS 3.4.1 | 40 test geçti. Gerçek yerel LFS nesne aktarımı, SSH imzalı commit/tag ve reddedilen imza dahil. |
+| Ayrı Ubuntu 24.04 konteyner, Git 2.43.0, LFS 3.4.1 | Salt okunur kaynak bağlaması, normal kullanıcı ve geçici depolar ile 40 test geçti. |
+| VS Code Linux 1.96.0 · `138f619c86f1199955d53b4166bef66ef252935c` | Temiz VSIX kurulumu, iki depo, yönetim paneli, doğru repo terminali, dış değişikliğin yeniden okunması, aynı profille açma, kaldırma ve yükseltme geçti. |
+| VS Code Linux 1.144.1 · `261c84cb1eddf11235f9e2c921425e9663fbe556` | Aynı paket ve yaşam döngüsü geçti. Normal masaüstü penceresinde native onayla stage/unstage, journal sonucu, kapatıp açınca commit taslağı, açık/koyu/yüksek kontrast tema ve klavye odağı sınandı. |
+| Güvenilmeyen Linux workspace | Normal VS Code’da kısıtlı panel açıldı. Command Palette üzerinden yenileme reddedildi. Seçilen Git probe dosyası çağrılmadı. |
+| Remote SSH 0.128.0, Linux VS Code Server 1.144.1 | İzole anahtar ve sabitlenmiş host anahtarı ile gerçek uzak oturum. Terminal cwd’si uzak Git tarafından doğrulandı. Webview’dan stage/unstage, paket içindeki rebase yardımcısıyla reword, host duraklatma ve yeniden bağlantı geçti. |
+| Dev Containers 0.481.0, Linux VS Code Server 1.144.1 | Ayrı kullanıcı profili ile geçici konteynere bağlanıldı. Aynı terminal, index, reword ve kesinti kontrolleri geçti. İki uzak oturumda da doğrulama sunucunun çalışma kopyasından yapıldı. Konteynerin PATH’inde ayrıca Node yoktu. |
+| Render ve dil | Chromium’da gerçek webview bundle’ı ve kontrollü mesaj yanıtlarıyla 1152×800 ve 375×812, Türkçe/İngilizce, klavye, filtre ve sanallaştırma sınandı. Dar ekranda yatay taşma görülmedi. Konsol ve sayfa hata denetimi geçti. |
+| Paket ve bağımlılıklar | Strict TypeScript ve paket doğrulaması geçti. Bu tarihteki npm audit sonucu 0 bilinen açık. |
+
+Yükseltme için önceki dağıtım bulunmadığından sürümsüz tercihler ve journal üreten bir **sentetik 0.8.0 VSIX** hazırlandı. Gerçek VS Code, bu paketin üzerine teslim edilen 0.9.0’ı kurdu. Eski grup ve sabitleme değerleri korundu. Çekirdek testi eski journal kaydının otomatik komut tekrarı olmadan taşınmasını sınadı. [Kaldırma ve yeniden açılış](../scripts/host-test.mjs) · [Yükseltme testi](../scripts/upgrade-test.mjs) · [Taşıma testi](../tests/edges.test.ts)
+
+Ayrı bir Git aktarımı testinde sunucu normal kullanıcıyla çalıştı ve host anahtarı geçici istemciye sabitlendi. İstemcide özel SSH agent soketi kapalıyken sunucu kimlik doğrulamasını reddetti. Aynı istemci soket açılınca planlı push ve fetch işlemlerini tamamladı ve uzak takip ref’i beklenen commit’i gösterdi. [SSH agent aktarım testi](../tests/ssh-transport.ts)
+
+SSH ve Dev Container kontrolleri aynı fiziksel bilgisayarda, gerçek uzak eklentiler ve sunucu süreçleriyle yürütüldü. Konteyner askıya alındığında son durum görünür kaldı. Uyarı gösterildikten sonra konteynerin çalışması sürdürüldü ve panel uzak dosyanın tekrar unstaged olduğunu okudu. Kurumsal ağ gecikmesi, proxy, donanım anahtarı ve konteynerin farklı mount ile yeniden oluşturulması bu sonucun kapsamı dışındadır. [Uzak oturum testi](../scripts/remote-test.mjs)
+
+## Performans ve erişilebilirlik
+
+Ryzen 7 4800H, 16 mantıksal CPU, 31 GiB RAM, NVMe SSD, Linux 7.0.0-44-generic ve Git 2.43.0 kullanıldı. Geçmiş veri kümesinde toplam 10 repo, doğrusal bir geçmişte 100.000 commit ve bir tracked dosya vardı. [Geçmiş ölçümü](../scripts/benchmark.ts) · [Arayüz ölçümü](../scripts/ui-test.mjs)
+
+| Ölçüm | Sonuç | Ölçüm sınırı |
+| --- | ---: | --- |
+| 10 repo keşfi | 476,6 ms | Yerel Git ve dosya sistemi, bir soğuk çalıştırma |
+| İlk 200 commit, soğuk sayfa | 668,5 ms | Git okuma, parse ve geçmiş servisi |
+| İlk 200 commit, sıcak cache p95 | 0,00712 ms | Aynı süreçte 40 cache erişimi. IPC, DOM ve görüntüleme bu sürenin dışında. |
+| Yerel etkileşim geri bildirimi p95 | 34,1 ms | Tarayıcıda 40 tekrar, işlem gönderiminden iki animasyon karesine kadar |
+| Cache bulunan repo değişimi p95 | 34,6 ms | 10 depo arasında 40 geçiş, kontrollü host yanıtı ve iki animasyon karesi |
+| Süreç RSS | 149 MiB | 100.000 commit’lik fixture’ı üreten benchmark sürecinden ölçüm sonu örneği |
+
+Gerçek masaüstünde yüksek kontrast ve bir kademe büyütmeyle klavyeden geçmiş açıldı. Commit düğmesi ve parent bilgisi erişilebilirlik ağacında doğrulandı. Tarayıcı testinde hareket azaltma tercihi ve dar Türkçe panel kullanıldı. Orca 46.1 ayrı bir X11 ekranı ve AT-SPI oturumunda gerçek Git Orchestrator panelini okudu. Seslendirme kaydında staging düğmesinin adı ve klavyeyle seçilen commit'in düğme rolü bulundu. İnsanla ekran okuyucu deneyimi, kapsamlı platform erişilebilirliği ve yoğun birleşmeli çok dosyalı geçmişlerin kullanım ölçümü açık. [Orca kontrolü](../scripts/test-orca.sh) · [Masaüstü testi](../scripts/desktop-test.mjs) · [Tarayıcı testi](../scripts/ui-test.mjs)
+
+## Bölüm 27 kabul durumu
+
+| Kapı | Bu teslimdeki durum |
+| --- | --- |
+| 1. Çoklu repo ve günlük Git işleri | Linux’ta gerçek Git testleri ve kurulu paket üzerinden tipik günlük iş akışı geçti. Ayrı sunucuda reddedilen batch hedefi kendi kaydından yeniden gönderilebiliyor. |
+| 2. Gelişmiş Git işleri | Çatışmada devam/iptal/atlama, interactive rebase, worktree, stash, submodule ve LFS için kaynak ve regresyon kanıtı mevcut. Windows’a özgü yardımcı başlatma ve diğer platform birleşimleri açık. |
+| 3. Teşhis ve kurtarma | Reddedilen hook, kilit, iptal, belirsiz gönderim, eksik filtre ve yedek yazma hatası sınandı. Dosya, symlink ve index gerçek depoda geri yüklendi. |
+| 4. Entegrasyon ve kritik hata kabulü | Kaydedilen üç çekirdek çalışmasında sıfır başarısız test. Nihai P0/P1 incelemesi destek matrisinin tamamlanmasına ve ürün sahibinin değerlendirmesine bağlı. |
+| 5. Platformlar | Yerel Linux ve Linux hedefli SSH/Dev Container için yukarıdaki kanıt mevcut. Windows/Git for Windows, macOS ve WSL2 için gerçek çalıştırma kaydı açık. |
+| 6. Dil, erişilebilirlik ve performans | İki dil, üç masaüstü tema türü, klavye, sınırlı performans veri kümesi ve Linux’ta Orca seslendirmesi doğrulandı. İnsanla uçtan uca ekran okuyucu kabulü açık. |
+| 7. Kurulum, yükseltme ve belgeler | Temiz kurulum, yeniden açma, kaldırma ve sentetik önizlemeden yükseltme iki Linux VS Code sürümünde geçti. Kılavuz, ayarlar, sınırlamalar ve değişiklik günlüğü teslim edildi. |
+| 8. Yayın kimliği ve içerik | Test edilen dosya ve SHA-256 sabit. Mevcut depo GPLv3 lisansı ve üçüncü taraf bildirimleri pakette. Nihai publisher, lisansın ürün sahibi tarafından teyidi ve Marketplace yetkisi açık. |
+
+Kararlı sürüm için sıradaki işler gerçek Windows/Git for Windows, macOS ve WSL2 matrisini yürütmek, erişilebilirlik oturumunda kullanıcı kabulünü kaydetmek, ardından yayıncı ve dağıtım yetkisini somut pakete bağlamaktır. CI doğrulaması ve OIDC yayın iş akışı depoda hazırdır. Bu teslimde Marketplace yayını veya uzak CI çalışma kaydı oluşturulmadı. [Platform iş akışı](../.github/workflows/verify.yml) · [Yayın iş akışı](../.github/workflows/publish.yml)
+
+## Yeniden çalıştırma
+
+Repo kökünde `npm ci`, `npm test`, `npm run package` ve `npm run benchmark` çalıştırılabilir. Paket bütünlüğü `artifacts` dizininde `sha256sum -c SHA256SUMS` ile kontrol edilir. Yeni paketleme ayrı bir dosya özeti üretebilir. Yukarıdaki değer bu test oturumunda dağıtılan dosyaya aittir.
+
+Kurulu Linux VS Code ile `GO_HOST_UI=1 npm run test:host` gerçek masaüstü testlerini açar. Ekransız Linux’ta Xvfb kullanılır. Başka bir sürüm için `GO_VSCODE_BIN` yürütücü yolunu veya `GO_VSCODE_VERSION` sürümünü seçer. `npm run test:ui` tarayıcı testlerini çalıştırır. Linux’ta Orca, Xvfb ve D-Bus kuruluysa `bash scripts/test-orca.sh` ayrı bir ekran ve profil kullanarak commit ve komut adlarının seslendirme kaydına ulaştığını denetler. Uzak test için Docker, OpenSSH, kurulu VS Code ve Microsoft Remote SSH/Dev Containers uzantılarını içeren ayrı bir dizin gerekir. `GO_REMOTE_PLUGINS=<dizin> GO_TEST_DISCONNECT=1 npm run test:remote` yalnız komutun oluşturduğu konteyneri duraklatıp yeniden başlatır.
+
+Bu teslimin makine özeti, test çıktıları ve seçilmiş ekran görüntüleri yerel olarak `artifacts/qa/` altında bulunur. [Kullanıcı kılavuzu](user-guide.md) · [Sürüm değişiklikleri](../CHANGELOG.md)

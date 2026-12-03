@@ -1,0 +1,10 @@
+{
+  "name": "orchestrator-fixture-driver",
+  "displayName": "Fixture host driver",
+  "publisher": "local-preview",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "main": "./extension.cjs"
+}
