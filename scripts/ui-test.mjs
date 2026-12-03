@@ -115,18 +115,28 @@ export async function runInstalledUI(options, sandbox, runTests) {
       await row.locator('input[type="checkbox"],.monaco-checkbox').first().click();
     }
     await box.press('Enter');
-    for (let i = 0; i < 2; i++) {
-      await widget.getByText(/Select the branch to track · /).waitFor();
-      const api = (await widget.innerText()).includes('Select the branch to track · api');
-      await widget
+    const branches = new Map([
+      ['api', 'feature/session'],
+      ['web', 'main'],
+    ]);
+    while (branches.size) {
+      const repo = await waitFor(async () => {
+        const prompt = await widget.innerText();
+        return [...branches.keys()].find((name) => prompt.includes('Select the branch to track · ' + name));
+      });
+      const name = branches.get(repo);
+      await box.fill(name);
+      const choice = widget
         .locator('.monaco-list-row')
-        .filter({ has: page.getByText(api ? 'feature/session' : 'main', { exact: true }) })
-        .first()
-        .click();
+        .filter({ has: page.getByText(name, { exact: true }) });
+      await choice.click();
+      branches.delete(repo);
     }
     await frame.getByRole('button', { name: 'Session rollout' }).waitFor();
-    await frame.getByText('Branch is not checked out', { exact: false }).waitFor();
-    await frame.locator('.task-member').filter({ hasText: 'feature/session' }).click();
+    const trackedApi = frame.locator('.task-member').filter({ hasText: 'feature/session' });
+    await trackedApi.getByText('Branch is not checked out', { exact: false }).waitFor();
+    await frame.locator('.task-member').getByText('main', { exact: true }).waitFor();
+    await trackedApi.click();
     await frame.getByRole('button', { name: 'Add session validation', exact: true }).waitFor();
     assert.equal(
       (
