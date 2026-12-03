@@ -73,8 +73,15 @@ test('literal path bytes, unborn unstage and duplicate stage states', async (t) 
       ? ['İ boş.txt', '-opt', 'keep']
       : ['İ boş\t\n.txt', '-opt', 'star*', ':(glob)*', 'keep'];
   for (const n of names) await f.write(n, 'one');
-  if (process.platform !== 'win32')
-    await fs.writeFile(Buffer.concat([Buffer.from(f.root + '/'), Buffer.from([0xff])]), 'raw');
+  if (process.platform !== 'win32') {
+    const rawPath = Buffer.concat([Buffer.from(f.root + '/'), Buffer.from([0xff])]);
+    try {
+      await fs.writeFile(rawPath, 'raw');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EILSEQ') throw error;
+      t.diagnostic('This filesystem rejects non-UTF-8 filenames; all representable literal paths are exercised.');
+    }
+  }
   const s = await f.state(),
     targets = s.files.filter((x) => x.label !== 'keep');
   assert.equal((await f.act('stage', { ids: targets.map((x) => x.id) })).outcome, 'succeeded');

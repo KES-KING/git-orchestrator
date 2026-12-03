@@ -11,7 +11,7 @@ import { prepare } from '../src/planner';
 import type { Action, Params } from '../src/actions';
 import type { EditorUI } from '../src/editor';
 export async function fixture(t: TestContext, ui?: Partial<EditorUI>) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'orchestrator test '));
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orchestrator test ')));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   process.env.GIT_CONFIG_NOSYSTEM = '1';
   process.env.GIT_CONFIG_GLOBAL = path.join(dir, 'empty-config');

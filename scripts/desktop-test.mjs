@@ -85,7 +85,7 @@ async function desktop(
     await page.locator('.monaco-workbench').waitFor();
     const palette = async (title) => {
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+p' : 'Control+Shift+p');
-      const input = page.locator('.quick-input-widget input').first();
+      const input = page.locator('.quick-input-widget .monaco-inputbox input:visible').first();
       await input.fill('>' + title);
       await page
         .locator('.quick-input-widget .monaco-list-row')

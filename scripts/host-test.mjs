@@ -13,7 +13,7 @@ delete process.env.ELECTRON_RUN_AS_NODE;
 delete process.env.VSCODE_IPC_HOOK_CLI;
 const exec = promisify(execFile),
   root = process.cwd();
-const sandbox = await fs.mkdtemp(path.join(os.tmpdir(), 'git-orchestrator-host-'));
+const sandbox = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'git-orchestrator-host-')));
 const binary =
   process.env.GO_VSCODE_BIN ||
   (process.env.GO_VSCODE_VERSION

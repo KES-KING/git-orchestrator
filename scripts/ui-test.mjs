@@ -36,6 +36,7 @@ export async function runInstalledUI(options, sandbox, runTests) {
     await waitFor(() => fs.stat(path.join(gate, 'ready')), 50000);
     const port = (await fs.readFile(portFile, 'utf8')).split('\n')[0];
     browser = await chromium.connectOverCDP('http://127.0.0.1:' + port);
+    await fs.writeFile(path.join(gate, 'connected'), '');
     const frame = await waitFor(async () => {
       for (const p of browser.contexts()[0].pages())
         for (const f of p.frames())

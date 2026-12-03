@@ -2,6 +2,14 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const vscode = require('vscode');
+async function waitForFile(file) {
+  const deadline = Date.now() + 75000;
+  while (Date.now() < deadline) {
+    if (await fs.stat(file).catch(() => false)) return;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  throw new Error('Timed out waiting for UI driver: ' + path.basename(file));
+}
 exports.run = async function () {
   const ext = vscode.extensions.getExtension('local-preview.git-orchestrator');
   assert.ok(ext);
@@ -49,14 +57,6 @@ exports.run = async function () {
     'batchPush',
   ])
     assert.ok(commands.includes('gitOrchestrator.' + c));
-  await vscode.commands.executeCommand('gitOrchestrator.open');
-  const deadline = Date.now() + 10000;
-  const visible = () =>
-    vscode.window.tabGroups.all.flatMap((g) => g.tabs).some((tab) => tab.label === 'Git Orchestrator');
-  while (!visible() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
-  assert.ok(visible(), 'Webview editor did not open');
-  await vscode.commands.executeCommand('gitOrchestrator.refresh');
-  assert.equal((await api.repositories()).length, 2);
   if (!process.env.GO_UPGRADE_STAGE) {
     const probe = path.join(b.path, 'orchestrator-terminal-probe.txt');
     await vscode.commands.executeCommand('gitOrchestrator.terminal', { repo: { id: b.id } });
@@ -77,14 +77,20 @@ exports.run = async function () {
       await fs.rm(probe, { force: true });
     }
   }
-  if (process.env.GO_UI_GATE) {
-    await fs.writeFile(path.join(process.env.GO_UI_GATE, 'ready'), '');
-    const end = Date.now() + 75000;
-    while (Date.now() < end) {
-      if (await fs.stat(path.join(process.env.GO_UI_GATE, 'done')).catch(() => false)) break;
-      await new Promise((r) => setTimeout(r, 150));
-    }
-    assert.ok(await fs.stat(path.join(process.env.GO_UI_GATE, 'done')).catch(() => false), 'UI timed out');
+  const gate = process.env.GO_UI_GATE;
+  if (gate) {
+    // Older Electron versions expose the webview frame to a driver that is already attached.
+    await fs.writeFile(path.join(gate, 'ready'), '');
+    await waitForFile(path.join(gate, 'connected'));
   }
+  await vscode.commands.executeCommand('gitOrchestrator.open');
+  const deadline = Date.now() + 10000;
+  const visible = () =>
+    vscode.window.tabGroups.all.flatMap((g) => g.tabs).some((tab) => tab.label === 'Git Orchestrator');
+  while (!visible() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+  assert.ok(visible(), 'Webview editor did not open');
+  await vscode.commands.executeCommand('gitOrchestrator.refresh');
+  assert.equal((await api.repositories()).length, 2);
+  if (gate) await waitForFile(path.join(gate, 'done'));
   console.log('INSTALLED_HOST_OK ' + vscode.version + ' repos=' + roots.length);
 };
