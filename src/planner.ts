@@ -48,7 +48,8 @@ export async function worktrees(g: Git, root: string) {
       space = line.indexOf(' '),
       k = space < 0 ? line : line.slice(0, space),
       v = space < 0 ? '' : line.slice(space + 1);
-    if (k === 'worktree') rows.push({ path: v, head: '', branch: '', locked: '', prunable: '' });
+    if (k === 'worktree')
+      rows.push({ path: path.normalize(v), head: '', branch: '', locked: '', prunable: '' });
     else if (rows.length) {
       const row = rows[rows.length - 1];
       if (k === 'HEAD') row.head = v;
@@ -577,7 +578,8 @@ export async function prepare(
         await ref(name);
         git(['worktree', 'add', '--', dest, name]);
       } else {
-        const wt = (await worktrees(g, root)).find((w) => w.path === src);
+        const selectedPath = path.normalize(src);
+        const wt = (await worktrees(g, root)).find((w) => w.path === selectedPath);
         if (!wt || wt.path === s.repo.root || wt.locked || wt.prunable)
           throw new Error('WORKTREE_UNAVAILABLE');
         const check = async () => {
@@ -606,8 +608,8 @@ export async function prepare(
         );
         if (action === 'worktreeRemove') {
           steps.push({ type: 'refBackup', oid: wt.head });
-          git(['worktree', 'remove', '--', src]);
-        } else git(['worktree', 'move', '--', src, dest]);
+          git(['worktree', 'remove', '--', wt.path]);
+        } else git(['worktree', 'move', '--', wt.path, dest]);
       }
       break;
     }

@@ -310,6 +310,7 @@ test('worktree dirty guard and common directory serialization', async (t) => {
   );
   const linked = await identify(f.g, 'test-host', wt);
   assert.equal(linked.repositoryId, f.repo.repositoryId);
+  await assert.rejects(f.plan('worktreeRemove', { source: f.repo.root }), /WORKTREE_UNAVAILABLE/);
   await fs.writeFile(path.join(wt, 'mine'), 'mine');
   await assert.rejects(f.plan('worktreeRemove', { source: wt }), /DIRTY_WORKTREE/);
   const a = await f.plan('branchCreate', { source: 'HEAD', name: 'one' }),

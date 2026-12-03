@@ -13,7 +13,9 @@ delete process.env.ELECTRON_RUN_AS_NODE;
 delete process.env.VSCODE_IPC_HOOK_CLI;
 const exec = promisify(execFile),
   root = process.cwd();
-const sandbox = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'git-orchestrator-host-')));
+// macOS limits the full pathname of VS Code's profile socket to 103 bytes.
+const tempRoot = process.platform === 'darwin' ? '/tmp' : os.tmpdir();
+const sandbox = await fs.realpath(await fs.mkdtemp(path.join(tempRoot, 'git-orchestrator-host-')));
 const binary =
   process.env.GO_VSCODE_BIN ||
   (process.env.GO_VSCODE_VERSION
