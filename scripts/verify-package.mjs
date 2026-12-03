@@ -33,6 +33,12 @@ const expected = new Set([
     'dist/webview.js',
   ].map((p) => 'extension/' + p),
 ]);
+for (const entry of await fs.readdir('media/builtin-icons', { recursive: true, withFileTypes: true })) {
+  if (entry.isFile()) {
+    const name = path.relative('media/builtin-icons', path.join(entry.parentPath, entry.name));
+    expected.add('extension/media/builtin-icons/' + name.split(path.sep).join('/'));
+  }
+}
 const archive = await new Promise((resolve, reject) =>
   yauzl.open(file, { lazyEntries: true }, (err, zip) => (err ? reject(err) : resolve(zip))),
 );

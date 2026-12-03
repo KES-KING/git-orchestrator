@@ -33,6 +33,7 @@ export interface Ref {
   type: string;
   upstream: string;
   peeled?: string;
+  symbolic?: string;
 }
 export interface Snapshot {
   id: string;
@@ -216,7 +217,7 @@ export async function snapshot(g: Git, repo: Repo, generation = 0): Promise<Snap
         ]),
     g.bytes(root, [
       'for-each-ref',
-      '--format=%(refname)%00%(objectname)%00%(objecttype)%00%(upstream)%00%(*objectname)',
+      '--format=%(refname)%00%(objectname)%00%(objecttype)%00%(upstream)%00%(*objectname)%00%(symref)',
     ]),
     bare ? Buffer.alloc(0) : g.bytes(root, ['ls-files', '--stage', '-z']),
     operation(repo),
@@ -235,8 +236,8 @@ export async function snapshot(g: Git, repo: Repo, generation = 0): Promise<Snap
     .split('\n')
     .filter(Boolean)
     .map((l) => {
-      const [name, oid, type, upstream, peeled] = l.split('\0');
-      return { name, oid, type, upstream: upstream || '', peeled };
+      const [name, oid, type, upstream, peeled, symbolic] = l.split('\0');
+      return { name, oid, type, upstream: upstream || '', peeled, symbolic };
     });
   const { headers, files } = parseStatus(status);
   let head = headers.get('branch.oid') ?? '',

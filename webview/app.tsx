@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { translator } from '../src/strings';
 import { context, date, send, type Model, type Edit, type Act, type T } from './model';
 import { Icon, Section, Menu, Dialog } from './controls';
 import { Graph } from './history';
+import { RepoDetails } from './repository-controls';
 import { Changes } from './changes';
 function Tools({ t, act, items }: { t: T; act: Act; items: string[] }) {
   return (
@@ -181,7 +182,8 @@ function App() {
   const [filter, setFilter] = useState(false),
     [term, setTerm] = useState(''),
     [scope, setScope] = useState('all'),
-    [jobs, setJobs] = useState(false);
+    [jobs, setJobs] = useState(false),
+    [expandedRepo, setExpandedRepo] = useState('');
   const current = useRef<Model | undefined>(undefined),
     [pending, setPending] = useState(''),
     request = useRef('');
@@ -259,6 +261,7 @@ function App() {
     request.current = send('act', { ...context(m), action, ...extra });
   };
   const select = (id: string) => {
+    setExpandedRepo((open) => (open === id && m.repo === id ? '' : id));
     if (id !== m.repo) send('select', { repo: id });
   };
   const repos = m.repos
@@ -366,31 +369,37 @@ function App() {
               ]
                 .filter(Boolean)
                 .join('\n');
+              const expanded = expandedRepo === repo.id && m.repo === repo.id;
               return (
-                <button
-                  key={repo.id}
-                  className={'repo-row' + (repo.id === m.repo ? ' selected' : '')}
-                  aria-label={repo.name}
-                  aria-pressed={repo.id === m.repo}
-                  aria-description={branch + ' · ' + desc}
-                  title={desc}
-                  onClick={() => select(repo.id)}
-                >
-                  <Icon name={repo.pin ? 'pinned' : 'repo'} />
-                  <span className="repo-copy">
-                    <strong>{repo.name}</strong>
-                    <small>
-                      <Icon name="git-branch" />
-                      {branch}
-                    </small>
-                  </span>
-                  <span
-                    className={'repo-count ' + (repo.count ? 'dirty' : 'clean')}
-                    title={repo.error || (repo.count ? t('changes') : t('cleanTree'))}
+                <Fragment key={repo.id}>
+                  <button
+                    aria-expanded={expanded}
+                    aria-controls={expanded ? 'repo-details-' + repo.id : undefined}
+                    className={'repo-row' + (repo.id === m.repo ? ' selected' : '')}
+                    aria-label={repo.name}
+                    aria-pressed={repo.id === m.repo}
+                    aria-description={branch + ' · ' + desc}
+                    title={desc}
+                    onClick={() => select(repo.id)}
                   >
-                    {repo.error ? <Icon name="warning" /> : repo.count || <Icon name="check" />}
-                  </span>
-                </button>
+                    <Icon name={expanded ? 'chevron-down' : 'chevron-right'} />
+                    <Icon name={repo.pin ? 'pinned' : 'repo'} />
+                    <span className="repo-copy">
+                      <strong>{repo.name}</strong>
+                      <small>
+                        <Icon name="git-branch" />
+                        {branch}
+                      </small>
+                    </span>
+                    <span
+                      className={'repo-count ' + (repo.count ? 'dirty' : 'clean')}
+                      title={repo.error || (repo.count ? t('changes') : t('cleanTree'))}
+                    >
+                      {repo.error ? <Icon name="warning" /> : repo.count || <Icon name="check" />}
+                    </span>
+                  </button>
+                  {expanded && <RepoDetails m={m} t={t} id={'repo-details-' + repo.id} />}
+                </Fragment>
               );
             })}
           </div>

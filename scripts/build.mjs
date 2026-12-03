@@ -6,6 +6,7 @@ await Promise.all([
     entryPoints: ['src/extension.ts'],
     bundle: true,
     platform: 'node',
+    mainFields: ['module', 'main'],
     target: 'node20',
     format: 'cjs',
     external: ['vscode'],

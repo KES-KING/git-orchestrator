@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Commit, Query } from '../src/history';
 import type { CommitDetail, MergedCommit } from '../src/commit-detail';
 import { context, sameContext, send, type Model, type Act, type T } from './model';
+import { BranchList } from './repository-controls';
 import { graphLayout, type GraphRow } from './graph';
 import { Dialog, Icon, IconButton, Menu, Section } from './controls';
 
@@ -339,6 +340,9 @@ function Inspector({
   );
 }
 export function Graph({ m, t, act, repoName }: { m: Model; t: T; act: Act; repoName?: string }) {
+  const repo = m.repos.find((r) => r.id === m.repo);
+  const [branchesOpen, setBranchesOpen] = useState(false);
+  const branchTrigger = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState<Query>({}),
     [filters, setFilters] = useState(false);
   const [oid, select] = useState(''),
@@ -399,6 +403,29 @@ export function Graph({ m, t, act, repoName }: { m: Model; t: T; act: Act; repoN
       hint={repoName}
       actions={
         <>
+          {repo && repo.kind !== 'bare' && (
+            <button
+              ref={branchTrigger}
+              type="button"
+              className="branch-trigger"
+              title={t('branchSwitch')}
+              aria-label={t('branchSwitch') + ' · ' + (repo.branch ?? t('detached'))}
+              aria-expanded={branchesOpen}
+              aria-controls={branchesOpen ? 'branch-options' : undefined}
+              onClick={() => setBranchesOpen(!branchesOpen)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setBranchesOpen(true);
+                }
+                if (e.key === 'Escape') setBranchesOpen(false);
+              }}
+            >
+              <Icon name="git-branch" />
+              <span>{repo.branch ?? t(repo.head ? 'detached' : 'unborn')}</span>
+              <Icon name={branchesOpen ? 'chevron-up' : 'chevron-down'} />
+            </button>
+          )}
           <IconButton
             name={filtered ? 'filter-filled' : 'filter'}
             label={t('filterGraph')}
@@ -408,6 +435,16 @@ export function Graph({ m, t, act, repoName }: { m: Model; t: T; act: Act; repoN
         </>
       }
     >
+      {branchesOpen && (
+        <BranchList
+          m={m}
+          t={t}
+          act={act}
+          current={repo?.branch}
+          close={() => setBranchesOpen(false)}
+          trigger={branchTrigger.current}
+        />
+      )}
       {filtered && (
         <button
           className="filter-summary"

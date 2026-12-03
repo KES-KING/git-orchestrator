@@ -98,6 +98,15 @@ try {
       await change('src/config.ts', 'export const port = 4200;\n', 'Update the service configuration');
       await git('update-ref', 'refs/remotes/origin/main', 'HEAD');
       await fs.appendFile(path.join(dir, 'readme.txt'), 'edit\n');
+    } else {
+      const remote = path.join(sandbox, 'toolbar-remote.git');
+      await git('init', '--bare', '-b', 'main', remote);
+      await git('remote', 'add', 'origin', remote);
+      await git('switch', '-c', 'demo/topic');
+      await git('commit', '--allow-empty', '-m', 'Branch-only change');
+      await git('push', 'origin', 'demo/topic');
+      await git('switch', 'main');
+      await git('push', '-u', 'origin', 'main');
     }
   }
   const vsix = path.resolve(process.env.GO_VSIX || 'artifacts/git-orchestrator.vsix');

@@ -11,10 +11,22 @@ export async function guardIgnored(
   const ignored = fields(
     await g.bytes(root, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z']),
   );
-  if (!ignored.length) return;
+  return guardCheckoutPaths(g, root, from, to, ignored, 'IGNORED_PATH_AT_RISK', revisions, sequence);
+}
+export async function guardCheckoutPaths(
+  g: Git,
+  root: string,
+  from: string,
+  to: string,
+  protectedPaths: Buffer[],
+  reason: string,
+  revisions: string[] = [],
+  sequence = false,
+) {
+  if (!protectedPaths.length) return;
   const exact = new Set<string>(),
     parents = new Set<string>();
-  for (const raw of ignored) {
+  for (const raw of protectedPaths) {
     const name = raw.toString('latin1').replace(/\/$/, '');
     exact.add(name);
     for (let slash = name.indexOf('/'); slash >= 0; slash = name.indexOf('/', slash + 1))
@@ -53,8 +65,8 @@ export async function guardIgnored(
   for (const output of outputs)
     for (const raw of fields(output)) {
       const name = raw.toString('latin1');
-      if (exact.has(name) || parents.has(name)) throw new Error('IGNORED_PATH_AT_RISK');
+      if (exact.has(name) || parents.has(name)) throw new Error(reason);
       for (let slash = name.indexOf('/'); slash >= 0; slash = name.indexOf('/', slash + 1))
-        if (exact.has(name.slice(0, slash))) throw new Error('IGNORED_PATH_AT_RISK');
+        if (exact.has(name.slice(0, slash))) throw new Error(reason);
     }
 }

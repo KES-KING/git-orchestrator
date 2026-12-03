@@ -6,7 +6,7 @@
 
 Git Orchestrator, birden fazla Git deposuyla çalışanlar için bir VS Code eklentisidir. Aynı pencerede API ve web projelerini açtığınızda hangi depoda değişiklik olduğunu, hangi branch’in gönderilmeyi beklediğini ve Git’in hangi makinede çalıştığını görebilirsiniz. Bir dosyanın yalnız seçtiğiniz satırlarını commit’e alabilir, iki branch’i karşılaştırabilir ve toplu bir push’ın sonucunu her hedef için ayrı izleyebilirsiniz.
 
-**0.10.0 önizleme** · VS Code 1.96+ · Git 2.43+ · Türkçe ve İngilizce arayüz
+**0.11.0 önizleme** · VS Code 1.96+ · Git 2.43+ · Türkçe ve İngilizce arayüz
 
 [Kurulum](#kurulum) · [İlk commit](#seçili-satırlarla-ilk-commit) · [Commit grafiği](#commit-grafiğini-okuma) · [Git iş akışları](#git-iş-akışları) · [Doğrulama](#doğrulama) · [English](#english)
 
@@ -28,19 +28,26 @@ code --install-extension artifacts/git-orchestrator.vsix
 
 Bir Git klasörünü açın ve Activity Bar’daki **Git Orchestrator** simgesini seçin. **Depolar**, **Commit grafiği** ve **Değişiklikler** aynı kenar çubuğunda görünür. Kenar çubuğu en az 760 piksel genişliğindeyken üç bölüm yan yana görünür. Daha dar bir kenar çubuğunda bölümler aynı sırayla alt alta yerleşir. **Git Orchestrator: Git Orchestrator’u aç** komutu da bu görünüme odaklanır. Kısıtlı Mod’da Git işlemleri için çalışma alanına güven vermeniz gerekir.
 
-![Kurulu eklentinin geniş kenar çubuğunda depolar, dallanan commit grafiği, seçili merge ve değişiklikler](docs/images/sidebar-wide.png)
+![Geniş kenar çubuğunda depo zaman çizgisi, açık dal seçicisi, çok dallı commit grafiği ve dosya simgeli değişiklikler](docs/images/sidebar-wide.png)
+
+**Depolar.** Bir depo satırına tıkladığınızda o çalışma kopyası seçilir ve ayrıntıları satırın altında açılır. GitHub depolarında sahibinin hesap adı ve türü (kullanıcı veya organizasyon) görünür. Yatay zaman çizgisinin uçları deponun oluşturulma tarihini ve son push tarihini gösterir. Yerel depolarda veya GitHub’a ulaşılamadığında çizgi, klonda görülebilen ilk ve son commit’i gösterir. Tarihin üzerine geldiğinizde tam saati okuyabilirsiniz.
 
 ## Seçili satırlarla ilk commit
 
 1. **Depolar** listesinden çalışma kopyasını seçin. Depo satırında branch’i ve değişiklik sayısını görebilirsiniz.
 2. **Hazırlanmamış değişiklikler** altında dosya adına tıklayıp VS Code’un fark editöründe değişikliği inceleyin. Dosyanın bağlam menüsündeki **Blok veya satır hazırla** ile istediğiniz kısmı seçip planı onaylayın. Dosyanın tamamı için satırdaki **+** simgesini kullanın.
 3. **Hazırlananlar** listesinden commit’e girecek farkı kontrol edin. Aynı dosyanın diğer satırları hazırlanmamış listesinde kalabilir.
-4. **Commit mesajı** alanını doldurun. **Commit** düğmesi veya **Ctrl+Enter** (macOS’ta **⌘+Enter**) işlem planını açar. Taslak her worktree için ayrı saklanır. Düğmenin yanındaki okla **Son commit’i değiştir** ya da **Commit oluştur ve gönder** seçebilirsiniz.
-5. **Değişiklikler → … → İşlemler** menüsünden sonucu okuyun. Push reddedilirse yerel commit korunur ve o hedefin gönderimini yeniden inceleyebilirsiniz.
+4. **Commit mesajı** alanına yazın veya kutudaki ışıltı simgesine basın. **Commit mesajı üret**, yalnızca hazırladığınız farktan düzenlenebilir bir başlık önerir. VS Code’da kullanılabilir bir dil modeli varsa onu kullanır. Model kapalıysa veya erişilemiyorsa hazırlanan dosya adları ve işlem türlerinden yerelde bir taslak üretir.
+5. **Commit** veya **Ctrl+Enter** (macOS’ta **⌘+Enter**) işlem planını açar. Taslak her worktree için ayrı saklanır. Düğmenin yanındaki okla **Son commit’i değiştir** ya da **Commit oluştur ve gönder** seçebilirsiniz.
+6. **Değişiklikler → … → İşlemler** menüsünden sonucu okuyun. Push reddedilirse yerel commit korunur ve o hedefin gönderimini yeniden inceleyebilirsiniz.
+
+Dosya satırları VS Code’da seçtiğiniz **File Icon Theme** temasını kullanır. Örneğin Seti, TypeScript ve JSON dosyalarını kendi simgeleriyle gösterir. Tema değişince açık liste güncellenir. Dosya adının karşısındaki Git durum harfi, simgeden bağımsız olarak ekleme, düzenleme veya silmeyi belirtir. [VS Code dosya ikonu temaları](https://code.visualstudio.com/api/extension-guides/file-icon-theme)
 
 ## Commit grafiğini okuma
 
 Grafik yerel dalları, uzak takip dallarını, etiketleri ve HEAD’i gösterir. Her satırda commit mesajı, yazar, zaman ve kısa SHA vardır. Bir commit seçtiğinizde grafiğin altında tam mesaj, kopyalanabilir SHA, yazar ve kaydeden kişinin zaman damgaları, ebeveynler ve değişen dosyalar açılır. Dosya seçimi yerleşik fark editörünü açar.
+
+Grafik başlığındaki etkin dal adına tıklayın. Aşağı açılan listeden bir dal seçip geçişi onaylayın. Uzak dalı seçerseniz, eklenti onu izleyen yerel dala geçer veya yeni bir takip dalı oluşturur. Geçişten sonra diğer dalların commit’leri ve merge bağlantıları grafikte görünmeye devam eder. Geçmişi tek dala daraltmak için ayrı filtre simgesini kullanın.
 
 Merge seçildiğinde **Bu merge ile gelen commit’ler** listesi diğer ebeveynlerden erişilen, ilk ebeveynin geçmişinde bulunmayan commit’leri gösterir. **Ebeveynle karşılaştır** seçiminden sonra dosyaya tıklayarak her iki taraftan gelen farkı ayrı inceleyebilirsiniz. **Bu commit’i içeren dallar** bugün var olan referanslardan okunur. Uzun geçmişte **Daha fazla göster** sonraki 200 commit’i aynı grafiğe ekler.
 
@@ -50,6 +57,8 @@ Merge seçildiğinde **Bu merge ile gelen commit’ler** listesi diğer ebeveynl
 | --- | --- |
 | Birden fazla depoyu izlemek | **Depolar** bölümündeki aramada ada, yola veya gruba göre arayın. Sık kullandığınız depoları sabitleyin. Branch’in ileri/geri sayılarıyla birlikte son fetch zamanını da okuyabilirsiniz. |
 | Bir değişikliğin nereden geldiğini bulmak | **Commit grafiği** filtresinde dosya yolu, ref, yazar, tarih veya mesajla filtreleyin. Bir merge commit’inde ebeveyni seçerek o taraftan gelen farkı inceleyin. |
+| Etkin dalı eşitlemek | **Değişiklikler** başlığındaki **Fetch**, **Pull** ve **Push** simgelerini kullanın. İzlenen dal tanımlıysa hedef önizlemeye gelir. Hedef belirsizse remote veya dal seçebilirsiniz. |
+| Rebase sonrası güncellenmiş geçmişi göndermek | **Değişiklikler → … → Zorla gönder (force-with-lease)** seçeneğini açın. Önizlemede hedef dalı ve uzak commit’i kontrol edin. Onayınızdan sonra başka biri hedefi ilerletirse Git gönderimi durdurur. |
 | Birden fazla hedefe göndermek | Seçili depolar için toplu fetch veya push başlatın. Her depo kendi kaynak ve hedef ref’lerini gösterir. Bir hedef reddederse **Değişiklikler → … → İşlemler** üzerinden o deponun gönderimini yeniden inceleyin. |
 | Branch geçmişini düzenlemek | **Etkileşimli rebase** ile Git’in oluşturduğu commit listesini açın. Commit’leri sıralayabilir, mesajı değiştirebilir, squash/fixup ile birleştirebilir veya drop ile çıkarabilirsiniz. Çatışma ve edit duraklarında devam, atlama ve iptal seçenekleri görünür. |
 | Bir düzeltmeyi başka branch’e taşımak | Sıralı cherry-pick veya revert uygulayın. Merge commit için ana ebeveyni seçin. Yarım kalmış çalışmayı stash’e alırken index ve izlenmeyen dosyaların kapsama girip girmediğini belirleyin. |
@@ -60,6 +69,7 @@ Merge seçildiğinde **Bu merge ile gelen commit’ler** listesi diğer ebeveynl
 ## Kurtarma ve gizlilik
 
 - **İncelenen içerik değişirse** eklenti eski planı durdurur. Örneğin başka bir terminal index’i değiştirdiyse son durumu yenileyip işlemi tekrar inceleyebilirsiniz.
+- **Depo ayrıntıları** açıldığında GitHub deposunun sahip ve tarih bilgileri GitHub API’sinden okunur. Özel depolarda gerektiğinde VS Code’daki GitHub hesabınızla giriş yapabilirsiniz. **Commit mesajı üret** seçildiğinde hazırlanan farkın boyut sınırı içindeki bölümü, VS Code’un erişim iznini yönettiği modele iletilir. [GitHub depo bilgileri](https://docs.github.com/en/rest/repos/repos#get-a-repository) · [VS Code dil modeli API’si](https://code.visualstudio.com/api/extension-guides/ai/language-model)
 - **Reset, discard ve clean** işlemlerinde plan korunacak kapsamı gösterir. İşleme göre önceki commit ucu bir Git ref’inde, seçili dosyalar ve index kayıtları yerel yedekte saklanır. Gerekli yedek oluşturulamazsa işlem durur. **Depo işlemi** menüsünden yedeği geri yükleyebilir veya reflog’daki commit’ten kurtarma branch’i açabilirsiniz.
 - **Teşhis raporu** yerelde hazırlanır. İşlem adımlarını ve hedef sonuçlarını önizleyip kaydedeceğiniz dosyayı siz seçersiniz. Eklenti telemetri toplamaz. Günlükte saklama sınırı 7 gün, 20 MiB ve 1.200 kayıttır. [Kurtarma, saklama ve sorun giderme](docs/user-guide.md)
 
@@ -79,9 +89,7 @@ Otomatik fetch varsayılan olarak kapalıdır. İç içe depoların kaç klasör
 
 ## Doğrulama
 
-0.10.0 önizlemesinde **44 otomatik test** geçti. Kurulu eklentide bir repo veya merge seçildiğinde açık editör sekmelerinin korunduğu doğrulandı. Bir dosya seçildiğinde VS Code’un açtığı farkın her iki tarafı Git içeriğiyle karşılaştırıldı. Arayüz 320, 375, 760 ve 1000 pikselde, commit akışı açık, koyu ve yüksek kontrastlı temalarda klavyeyle sınandı. [Doğrulama kaydı](docs/verification.md) · [Güncel platform testleri ve VSIX](https://github.com/KES-KING/git-orchestrator/actions/workflows/verify.yml?query=branch%3Amain)
-
-Gerçek 0.9.0 paketinden yükseltmede seçili depo ve worktree taslağı korundu. Remote SSH ve Dev Containers oturumlarında staging, etkileşimli rebase ve kesintiden sonra yeniden bağlantı sınandı. Gerçek WSL2 oturumu ve kullanıcıyla ekran okuyucu kabulü açık. [Ortamlar ve kabul durumu](docs/verification.md)
+0.11.0 önizlemesinde **51 otomatik test** geçti. Kurulu eklentide bir daldan diğerine geçildi, geçici bir uzak depoya normal ve lease korumalı push yapıldı ve açık listedeki dosya simgeleri tema değiştirilerek sınandı. Arayüz testleri 320, 375, 760 ve 1000 piksel genişliklerini kapsar. Kurulu VSIX, uzak oturumlar ve sürümler arası yükseltme sonuçları doğrulama kaydında bulunur. [Doğrulama kaydı](docs/verification.md) · [Platform testleri ve indirilebilir VSIX](https://github.com/KES-KING/git-orchestrator/actions/workflows/verify.yml?query=branch%3Amain)
 
 Kaynaktan çalışırken `npm test` geçici Git depolarında işlevsel testleri, `npm run check` TypeScript denetimini çalıştırır. `npm run package` sonrasında `npm run test:host` ürettiğiniz VSIX’i ayrı bir VS Code profiline kurarak sınar. Geliştirme oturumu için repo klasörünü VS Code’da açıp **F5 → Git Orchestrator** seçin. [Mimari kararlar](docs/decisions.md) · [35 gereksinimin kod ve test karşılıkları](docs/traceability.md) · [Uygulama raporu](Git-Orchestrator-Uygulama-Paketi-v1.0/git-orchestrator-uygulama-paketi/uygulama-raporu.md) · [Sürüm geçmişi](CHANGELOG.md)
 
@@ -89,7 +97,7 @@ Kaynaktan çalışırken `npm test` geçici Git depolarında işlevsel testleri,
 
 Git Orchestrator is a VS Code extension for working across multiple Git repositories. Pick a repository to see its host, worktree, branch and pending changes. Stage individual lines, trace a change through the commit graph, edit an interactive rebase, or review each remote’s result after a batch push.
 
-The Activity Bar opens a single responsive sidebar with repositories, a commit graph and changes. Select a merge to inspect its parents and incoming commits in place. Select a file to open the native VS Code diff editor.
+The Activity Bar opens a single responsive sidebar. Expand a repository to see its GitHub owner, account type, creation and last push, or its locally known commit dates. Switch branches from the graph header while keeping other branches and merges in view. Changes uses the active VS Code file icon theme. Generate an editable commit subject from staged changes, then fetch, pull or push from the toolbar. The overflow menu includes force push with an explicit lease on the reviewed remote commit.
 
 Install the preview VSIX through **Extensions → … → Install from VSIX…**, or build it with `npm ci` and `npm run package`. Open a trusted workspace and run **Git Orchestrator: Open Git Orchestrator** from the Command Palette. **Run Repository Action** opens the full operation menu. Git 2.43+ must be available on the workspace host. Set `gitOrchestrator.language` to `en`, `tr` or `auto`.
 

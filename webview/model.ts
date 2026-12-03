@@ -1,9 +1,11 @@
+import type { FileMark, IconFont } from '../src/file-icons';
 import type { RecordEntry } from '../src/journal';
 import type { TodoRow } from '../src/editor';
 export type T = (key: string) => string;
 export type FileRow = {
   id: string;
   label: string;
+  icon?: FileMark;
   xy: string;
   sub: string;
   staged: boolean;
@@ -47,6 +49,8 @@ export interface Model {
   repos: Summary[];
   files: FileRow[];
   total: number;
+  iconRevision: number;
+  iconFonts: IconFont[];
   fileTotals?: Record<'conflict' | 'staged' | 'working', number>;
   draft: string;
   jobs: RecordEntry[];

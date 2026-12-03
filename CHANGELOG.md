@@ -1,5 +1,13 @@
 # Değişiklik günlüğü
 
+## 0.11.0 — 3 Aralık 2026
+
+- Commit grafiğinin başlığından yerel ve uzak dallar arasında geçiş yapılabilir. Diğer dalların commit ve merge bağlantıları grafikte kalır.
+- Depo satırı açıldığında GitHub sahibini, kullanıcı veya organizasyon türünü ve oluşturulma ile son gönderim tarihlerini gösterir. Yerel geçmişte görülebilen ilk ve son commit için ayrı etiketler kullanılır.
+- Hazırlanan değişikliklerden düzenlenebilir commit başlığı üretilebilir. VS Code dil modeli kullanılamadığında Türkçe veya İngilizce yerel bir özet hazırlanır.
+- Değişiklikler başlığında Fetch, Pull ve Push, ek işlemler menüsünde açık uzak commit kimliğine bağlı force-with-lease bulunur.
+- Hazırlanan, hazırlanmamış ve çatışmalı dosyalar VS Code'un seçili dosya ikonu temasını izler. Tema değişiklikleri açık listeye uygulanır.
+
 ## 0.10.0 — 3 Aralık 2026
 
 - Depolar, commit grafiği ve değişiklikler Activity Bar’daki tek bir uyarlanabilir görünümde açılır.

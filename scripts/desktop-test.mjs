@@ -41,6 +41,7 @@ async function desktop(
       'window.dialogStyle': 'custom',
       'telemetry.telemetryLevel': 'off',
       'workbench.colorTheme': theme,
+      'workbench.iconTheme': 'vs-seti',
       'editor.accessibilitySupport': 'on',
       'window.autoDetectHighContrast': false,
       'window.zoomLevel': theme === 'Default High Contrast' ? 1 : 0,
@@ -101,8 +102,12 @@ async function desktop(
       .locator('.activitybar .action-item')
       .filter({ has: page.locator('[aria-label^="Git Orchestrator"]') })
       .first();
-    if (await activity.count()) {
-      const tab = activity.locator('[aria-label^="Git Orchestrator"]').first();
+    const tab = activity.locator('[aria-label^="Git Orchestrator"]').first();
+    const visible = await tab.waitFor({ state: 'visible', timeout: 20000 }).then(
+      () => true,
+      () => false,
+    );
+    if (visible) {
       if (
         (await tab.getAttribute('aria-checked')) !== 'true' &&
         !(await activity.getAttribute('class')).includes('checked')
@@ -136,6 +141,92 @@ async function desktop(
     await Promise.race([exit, delay(1500)]);
   }
 }
+async function fileIconWorkflow(frame, options) {
+  const profile = path.join(options.sandbox, 'desktop-profile', 'User', 'settings.json');
+  const settings = JSON.parse(await fs.readFile(profile, 'utf8'));
+  const changeTheme = (id) =>
+    fs.writeFile(profile, JSON.stringify({ ...settings, 'workbench.iconTheme': id }));
+  const dir = path.join(options.workspace, 'api');
+  const files = ['icon-sample.ts', 'icon-sample.json'];
+  const buttons = files.map((name) => frame.getByRole('button', { name, exact: true }));
+  try {
+    for (const file of files) await fs.writeFile(path.join(dir, file), '{}\n');
+    for (const button of buttons) await button.locator('.themed-file-icon.glyph').waitFor();
+    const glyphs = await Promise.all(buttons.map((b) => b.locator('.glyph').textContent()));
+    assert.notEqual(glyphs[0], glyphs[1]);
+    await until(() =>
+      frame.evaluate(() =>
+        [...document.fonts].some((font) => font.family.startsWith('go-file-') && font.status === 'loaded'),
+      ),
+    );
+    await changeTheme('vs-minimal');
+    for (const button of buttons)
+      await until(() =>
+        button.locator('img.themed-file-icon').evaluate((image) => image.complete && image.naturalWidth > 0),
+      );
+    const modern = path.join(
+      path.dirname(options.binary),
+      'resources',
+      'app',
+      'extensions',
+      'theme-modern-icons',
+    );
+    if (await fs.stat(modern).catch(() => false)) {
+      await changeTheme('vscode-modern-icons');
+      const masks = [];
+      for (const button of buttons) {
+        const mask = button.locator('.themed-file-icon.masked');
+        await mask.waitFor();
+        masks.push(await mask.evaluate((node) => getComputedStyle(node).maskImage));
+      }
+      assert.ok(masks.every((m) => m.startsWith('url(')));
+      assert.notEqual(masks[0], masks[1]);
+    }
+    await changeTheme(null);
+    for (const button of buttons) {
+      await button.waitFor();
+      await button.locator('.themed-file-icon').waitFor({ state: 'detached' });
+    }
+    console.log('VSCODE_FILE_ICON_THEME_SWITCH_OK');
+  } finally {
+    await fs.writeFile(profile, JSON.stringify(settings));
+    for (const file of files) await fs.rm(path.join(dir, file), { force: true });
+  }
+  for (const button of buttons) await button.waitFor({ state: 'detached' });
+}
+async function toolbarWorkflow(page, frame, options, git, confirm) {
+  const selected = (name) => frame.getByRole('button', { name: 'Switch branch · ' + name, exact: true });
+  const switchBranch = async (from, to) => {
+    await selected(from).click();
+    await frame.getByRole('menuitemradio', { name: to, exact: true }).click();
+    await confirm();
+    await selected(to).waitFor();
+    assert.equal((await git('branch', '--show-current')).stdout.trim(), to);
+  };
+  await switchBranch('main', 'demo/topic');
+  await frame.getByRole('button', { name: 'Sidebar commit dark', exact: true }).waitFor();
+  await switchBranch('demo/topic', 'main');
+  await frame.getByRole('button', { name: 'Branch-only change', exact: true }).waitFor();
+  const head = (await git('rev-parse', 'HEAD')).stdout.trim();
+  const remote = path.join(options.sandbox, 'toolbar-remote.git');
+  const server = (...args) => promisify(execFile)('git', args, { cwd: remote, env: options.env });
+  const matches = async () => (await server('rev-parse', 'main')).stdout.trim() === head;
+  await frame.getByRole('button', { name: 'Push', exact: true }).click();
+  await confirm();
+  await until(matches);
+  await frame.getByRole('button', { name: 'Fetch', exact: true }).click();
+  await confirm();
+  await frame.getByRole('button', { name: 'Pull', exact: true }).click();
+  await page.locator('.quick-input-widget .monaco-list-row').filter({ hasText: 'ff-only' }).first().click();
+  await confirm();
+  await server('update-ref', 'refs/heads/main', 'refs/heads/demo/topic');
+  assert.equal(await matches(), false);
+  await frame.getByRole('button', { name: 'Change actions' }).click();
+  await frame.getByRole('menuitem', { name: 'Force push with lease…' }).click();
+  await confirm();
+  await until(matches);
+  console.log('SIDEBAR_BRANCH_GRAPH_FETCH_PULL_PUSH_LEASE_OK');
+}
 async function keyboardWorkflow(page, frame, options, theme) {
   await frame.getByRole('button', { name: 'web', exact: true }).press('Enter');
   const rootCommit = frame.getByRole('button', { name: 'Initial web', exact: true });
@@ -155,6 +246,8 @@ async function keyboardWorkflow(page, frame, options, theme) {
   await confirm();
   await frame.getByRole('region', { name: 'Staged changes', exact: true }).waitFor();
   const message = frame.getByLabel('Commit message', { exact: true });
+  await frame.getByRole('button', { name: 'Generate commit message' }).click();
+  await until(async () => (await message.inputValue()) === 'Add keyboard-' + theme + '.txt');
   await message.fill('Sidebar commit ' + theme);
   await message.press('Control+Enter');
   await confirm();
@@ -167,6 +260,10 @@ async function keyboardWorkflow(page, frame, options, theme) {
   );
   await frame.getByText('Working tree clean', { exact: true }).waitFor();
   await until(async () => (await message.inputValue()) === '');
+  if (theme === 'dark') {
+    const git = (...args) => promisify(execFile)('git', args, { cwd: web, env: options.env });
+    await toolbarWorkflow(page, frame, options, git, confirm);
+  }
   await frame.getByRole('button', { name: 'api', exact: true }).press('Enter');
   await frame.getByRole('button', { name: 'Initial api', exact: true }).waitFor();
   console.log('SIDEBAR_KEYBOARD_COMMIT_OK ' + theme);
@@ -175,6 +272,7 @@ export async function desktopChecks(options) {
   await desktop(options, false, async ({ page, frame }) => {
     await frame.getByRole('button', { name: 'api', exact: true }).click();
     await frame.getByLabel('Commit message', { exact: true }).fill('persist after closing VS Code');
+    if (process.env.GO_TEST_ATSPI !== '1') await fileIconWorkflow(frame, options);
     const review = () =>
       page
         .getByRole('button', { name: /Execute reviewed plan/i })
@@ -223,7 +321,12 @@ export async function desktopChecks(options) {
           await frame.getByRole('button', { name: 'Merge session authentication', exact: true }).click();
           await frame.getByText('Bu merge ile gelen commit’ler', { exact: true }).waitFor();
           const side = page.locator('.part.sidebar');
+          await frame.getByRole('button', { name: 'Commit mesajı üret' }).click();
+          await until(async () => (await draft.inputValue()).includes('auth.ts'));
+          await frame.getByRole('button', { name: 'Branch değiştir · main', exact: true }).click();
+          await frame.getByRole('menuitemradio', { name: 'feature/session', exact: true }).waitFor();
           await side.screenshot({ path: path.join(process.env.GO_QA_DIR, 'sidebar-wide.png') });
+          await frame.getByRole('menuitemradio', { name: 'feature/session', exact: true }).press('Escape');
           await frame.locator('.inspector').getByRole('button', { name: 'Kapat' }).click();
           await sidebarWidth(page, frame, 340);
           await side.screenshot({ path: path.join(process.env.GO_QA_DIR, 'sidebar-narrow.png') });

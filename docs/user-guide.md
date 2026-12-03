@@ -4,15 +4,23 @@
 
 Activity Bar’da Git Orchestrator’u seçin. Geniş kenar çubuğunda soldan sağa **Depolar**, **Commit grafiği** ve **Değişiklikler** görünür. Dar kenar çubuğunda bu bölümler alt alta yerleşir. Bölüm adını seçerek daraltıp genişletebilirsiniz. Depo listesindeki satır aktif branch’i ve değişen dosya sayısını gösterir. Uzak bağlantıda host adı listenin altında görünür. Depo seçtikten sonra **Depolar → …** menüsünden o worktree için terminal açabilir, depoyu sabitleyebilir veya gruplayabilirsiniz.
 
-![Kurulu VSIX ile dar kenar çubuğunda repo seçimi, commit grafiği ve commit mesajı alanı](images/sidebar-narrow.png)
+Seçtiğiniz depo satırının altında ayrıntılar açılır. Aynı satıra yeniden tıklayarak kapatabilirsiniz. GitHub için önce `origin`, yoksa ilk remote kullanılır. Sahip adı ve hesap türü GitHub'dan gelir. Çizginin sol ucu oluşturulma, sağ ucu son gönderim tarihidir. Bunlar aynı ana denk gelirse tek nokta görünür. Özel depo için **GitHub ile giriş yap** seçeneği sunulabilir. Yerel depoda ve çevrimdışıyken etiketler **İlk görülen commit** ve **Son commit** olur. Sığ bir klonda ilk görülen commit klonun geçmiş sınırında olabilir. Boş depoda bilinmeyen tarih çizgiyle gösterilir.
+
+![Dar kenar çubuğunda depo ayrıntıları, dal seçimi, dosya simgeleri ve düzenlenebilir commit taslağı](images/sidebar-narrow.png)
 
 Yeni repo için **Initialize** ya da **Clone** komutunda üst klasörü seçip yeni bir klasör yolu girin. Hedef varsa içi boş olmalıdır. Manuel ekleme ve workspace köklerinden sınırlı derinlikte keşif desteklenir. Açık bir bare repoda geçmiş, ref ve fetch gibi işlemler kullanılabilir.
 
 **Değişiklikler** bölümünde dosya adına tıklamak VS Code fark editörünü açar. Satırdaki **+** ile dosya hazırlanır, **−** ile hazırlananlardan çıkarılır. Klavyeyle dosyaya odaklanınca işlem düğmeleri görünür. **Shift+F10** dosyanın menüsünü açar. Staged için HEAD–index, unstaged için index–çalışma kopyası kullanılır. Dosyanın bağlam menüsündeki **Blok veya satır hazırla** içinde tek tek satırları veya bütün blokları seçin. Kısmi hazırlama yeni metin dosyalarında da çalışır. Dosya türü, mod değişikliği, rename veya Git LFS işaretçisi satır seçimini engelliyorsa dosya düzeyinde hazırlama kullanın. UTF-8 ile kayıpsız gösterilemeyen POSIX yollarında dosya düzeyi staging ham baytlarla yapılır. Birleşmiş Git kaydı ve ayrı çalışma değişikliği aynı dosya için iki listede görülebilir.
 
-## Geçmişi inceleme ve düzenleme
+Dosya satırları, Dosya Gezgini'nde kullandığınız **Preferences: File Icon Theme** seçimini izler. Tam dosya adı, bileşik uzantı ve dosyanın VS Code dili eşleşmelerde kullanılır. `files.associations` ile tanımladığınız eşlemeler de desteklenir. **None** seçildiğinde simgeler gizlenir. Uzak SSH veya container oturumlarında yerleşik Seti, Minimal ve VS Code Modern temaları paketle gelir. Özel bir temanın kaynakları çalışma alanı hostunda da kuruluysa o tema okunur.
+
+## Commit mesajı ve geçmiş
 
 Commit mesajını **Değişiklikler** bölümündeki kutuya yazın. **Commit** veya **Ctrl+Enter** (macOS’ta **⌘+Enter**) hazırlanan içerik için incelemeyi açar. Commit’in yanındaki ok amend ve commit/push seçeneklerini, **Değişiklikler → … → İşlemler** günlüğü açar.
+
+En az bir dosya hazırladığınızda kutudaki ışıltı simgesi etkinleşir. **Commit mesajı üret** yalnızca Git index'ine eklenen farkı okur. Aynı dosyadaki hazırlanmamış satırlar model girdisinin dışında kalır. VS Code'da kullanılabilir Copilot modeli varsa önceliklidir. Diğer durumlarda erişilebilir bir model veya dosya adlarıyla işlem türlerini özetleyen yerel öneri kullanılır. Mesajı göndermeden önce düzenleyebilirsiniz. Öneri hazırlanırken yazmaya başlarsanız yazdığınız metin korunur.
+
+Grafik başlığındaki dal adına tıklayıp yerel veya uzak takip dalını seçin. Listeyi ok tuşlarıyla gezebilir, Enter ile seçebilir, Escape ile kapatabilirsiniz. Uzak dalı izleyen bir yerel dal varsa o açılır. Gerekirse Git yeni bir takip dalı oluşturur. Hedefteki dosyalar yerel değişikliklerinizle çakışırsa geçiş durur. Başarılı geçişte HEAD ve değişiklikler yeni çalışma durumuna geçer. Diğer dalların geçmişi ve merge bağlantıları aynı grafikte kalır.
 
 **Commit grafiği** topolojik sırayla 200’er commit yükler. Renkli hatlar ve çift halkalı merge düğümleri dalların ayrıldığı ve birleştiği yerleri gösterir. Etiketler doğrudan işaret ettikleri commit üzerindedir. Bir satıra tıklayın veya klavyeyle odaklanıp Enter’a basın. Tam SHA, mesaj, yazar, kaydeden, saat dilimleri ve ebeveynler grafiğin altında açılır. Tam SHA’yı yanındaki simgeyle panoya kopyalayabilirsiniz.
 
@@ -27,6 +35,8 @@ Rebase için eski tabanı (hariç) ve yeni tabanı girin. Etkileşimli planda Gi
 Cherry-pick/revert sırasını OID’lerle girin. Merge commit için ana ebeveyn seçilir. Stash kapsamı tracked, staged, untracked veya ignored olabilir. Stash apply, pop veya drop seçiminde incelenen stash OID’si doğrulanır.
 
 ## Fetch, push, worktree ve alt projeler
+
+**Değişiklikler** başlığında sırasıyla **Fetch**, **Pull** ve **Push** bulunur. Fetch izlenen remote'u veya tek yapılandırılmış remote'u kullanır. Pull ve push, etkin dalın izlediği dala göre hedefi doldurur. Özel push yapılandırmasında veya hedef belirsizse seçimi siz yaparsınız. **… → Zorla gönder (force-with-lease)** yeniden yazdığınız geçmişi göndermek içindir. İncelemede gördüğünüz uzak commit kimliği lease'e bağlanır. Hedef bu arada değişirse Git güncellemeyi reddeder.
 
 Pull için ff-only, merge veya rebase seçin. Fetch prune ve tag kapsamını önizlemede okuyun. Push için kaynak branch, remote ve hedef branch’i seçin. Gönderim uçları ayrı doğrulanır. Lease hedefte gözlenen OID’ye bağlıdır. Belirsiz sonuçta önce hedefler tekrar okunur. Toplu gönderimde her repo kendi işlem kaydına sahiptir. Commit gerçekleşip gönderim kesildiyse yeniden deneme bir gönderim önizlemesi açar.
 
@@ -46,7 +56,7 @@ Soft reset önceki commit ucunu korur. Mixed/hard reset, discard ve clean incele
 | gitOrchestrator.autoFetchMinutes / autoFetchRemote | Varsayılan 0 dakika ve boş remote. İkisi de seçilince yalnız belirlenen remote için tags/prune kapalı getirme çalışır. Hata alan depo, kullanıcı başarılı bir fetch yapana veya ayarı değiştirene kadar bekler. |
 | gitOrchestrator.processLimit / timeout | 4 süreç ve 120 saniye. Ağ ve editör bekleme süresini hosta göre artırabilirsiniz. |
 
-Hesap, telemetri veya otomatik log yüklemesi yoktur. Doğal Git ağ işlemleri seçilen remote’u kullanır. İşlem kayıtları yerel olarak 7 gün, en fazla 20 MiB ve 1.200 kayda kadar saklanır. Teşhis dosyasında kullanıcı metinleri, ham komut çıktısı, ref adları ve tam yollar bulunmaz. Önizlenen JSON’u **Bu raporu kaydet** ile dışa aktarın. Günlüğü temizlemek için Command Palette’de **Clear Operation Journal** seçin. Kurtarma yedekleri ayrı saklanır.
+Depo ayrıntılarını açmak GitHub API'sine o deponun adını gönderir. GitHub hesabına erişimi VS Code yönetir. Commit mesajı üretimini siz başlatırsınız. Bu işlem bir model kullanıyorsa hazırlanan farkın sınırlı bir bölümü sağlayıcıya gönderilir. Yerel özet cihazınızda oluşturulur. Doğal Git ağ işlemleri seçilen remote’u kullanır. Eklenti telemetri toplamaz. İşlem kayıtları yerel olarak 7 gün, en fazla 20 MiB ve 1.200 kayda kadar saklanır. Teşhis dosyasında kullanıcı metinleri, ham komut çıktısı, ref adları ve tam yollar bulunmaz. Önizlenen JSON’u **Bu raporu kaydet** ile dışa aktarın. Günlüğü temizlemek için Command Palette’de **Clear Operation Journal** seçin. Kurtarma yedekleri ayrı saklanır.
 
 ## Sorun giderme ve sürüm değişimi
 

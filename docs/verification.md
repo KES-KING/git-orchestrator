@@ -1,5 +1,19 @@
 # Git Orchestrator doğrulama ve kabul kaydı
 
+## 0.11.0 kenar çubuğu
+
+3 Aralık 2026’da Linux üzerinde VS Code 1.96.0 ve 1.144.1 için ayrı profillere VSIX kuruldu. Çekirdek testlerde 51 test geçti. Kurulan paketten ve geçici depolardan alınan sonuçlar aşağıdadır. GitHub Actions her commit için aynı paketi altı işletim sistemi ve VS Code sürümü birleşiminde yeniden sınar. [Platform sonuçları ve indirilebilir paket](https://github.com/KES-KING/git-orchestrator/actions/workflows/verify.yml?query=branch%3Amain)
+
+| İşlev | Doğrulanan davranış |
+| --- | --- |
+| Dal geçişi ve grafik | Yerel dal değişimi ve uzak daldan takip dalı oluşturma gerçek Git depolarında çalıştı. Ayrı bir dosyadaki yerel değişiklik korundu, çakışan dosyada plan durdu. Kurulu eklentide dal değiştikten sonra diğer daldaki commit grafikte kaldı. [Git testleri](../tests/sidebar-actions.test.ts) · [Masaüstü akışı](../scripts/desktop-test.mjs) |
+| Depo ayrıntıları | GitHub API’sinden `KES-KING` için kullanıcı, `microsoft` için organizasyon türü ve her ikisinin oluşturulma ve son push tarihleri okundu. Gerçek proje klonunda kurulu eklenti `KES-KING` ve kullanıcı türünü gösterdi. Yerel, boş ve çevrimdışı depoların tarih ve kimlik davranışı denetlendi. [Depo testleri](../tests/sidebar-actions.test.ts) |
+| Commit mesajı ve gönderim | Model girdisi ve index değişimi denetiminde test sağlayıcısı kullanıldı. Kurulu eklentide model kapalıyken düzenlenebilir yerel öneri üretildi. Toolbar üzerinden gerçek bir yerel bare remote’a fetch, pull, push ve lease’li güncelleme uygulandı. Uzak ref beklenmedik şekilde ilerlediğinde gönderim reddedildi. Kimlik doğrulamalı canlı Copilot oturumu bu denemeye dahil edilmedi. [Masaüstü akışı](../scripts/desktop-test.mjs) · [Hedef ve index testleri](../tests/sidebar-actions.test.ts) |
+| Dosya simgeleri | Açık listede Seti’nin TypeScript ve JSON glifleri farklıydı ve font yüklendi. Minimal seçildiğinde SVG’ler, destekleyen masaüstü sürümünde VS Code Modern seçildiğinde maskeler, None seçildiğinde simgesiz satırlar görüldü. Remote SSH ve Dev Containers oturumlarında da Seti fontu yüklendi. Aynı oturumlarda stage, unstage, rebase ve yeniden bağlantı geçti. [Masaüstü](../scripts/desktop-test.mjs) · [Uzak host](../scripts/remote-test.mjs) |
+| Yükseltme ve yerleşim | 0.10.0 VSIX’inde yazılan taslak aynı masaüstü profiline 0.11.0 kurulduğunda seçili depoda geri geldi. Türkçe ve İngilizce arayüz ve dört kenar çubuğu genişliği tarayıcıda, açık/koyu/yüksek kontrastlı commit akışları kurulu eklentide sınandı. [Arayüz testleri](../scripts/ui-test.mjs) |
+
+Ekran görüntüleri projenin geçici bir klonunda, örnek bir yerel dal ve merge ile alındı. Görünen depo sahibi ve tarihleri GitHub’dan geldi. [Geniş görünüm](images/sidebar-wide.png) · [Dar görünüm](images/sidebar-narrow.png)
+
 ## 0.10.0 kenar çubuğu
 
 3 Aralık 2026’da ayrı VS Code profillerine kurulan önizleme VSIX’iyle aşağıdaki kontroller yürütüldü. GitHub Actions her kaynak değişikliği için aynı derlemenin paketini Linux, Windows ve macOS’ta minimum ve kararlı VS Code sürümlerine kurar. İndirilen paketin kaynak commit’i ve özeti arşivdeki `build-record.json` ve `SHA256SUMS` dosyalarındadır. [Güncel çalışmalar ve paketler](https://github.com/KES-KING/git-orchestrator/actions/workflows/verify.yml?query=branch%3Amain)

@@ -73,6 +73,7 @@ async function visit(protocol) {
   const options = {
     'security.workspace.trust.enabled': false,
     'workbench.startupEditor': 'none',
+    'workbench.iconTheme': 'vs-seti',
     'window.dialogStyle': 'custom',
     'chat.disableAIFeatures': true,
     'telemetry.telemetryLevel': 'off',
@@ -149,6 +150,13 @@ async function visit(protocol) {
     });
     await frame.getByRole('button', { name: 'workspace', exact: true }).click();
     await frame.getByRole('heading', { name: 'Unstaged changes 1', exact: true }).waitFor();
+    await frame.locator('.file-link .themed-file-icon.glyph').first().waitFor();
+    await wait(() =>
+      frame.evaluate(() =>
+        [...document.fonts].some((font) => font.family.startsWith('go-file-') && font.status === 'loaded'),
+      ),
+    );
+    console.log('REMOTE_FILE_ICON_FONT_OK ' + protocol);
     const host = await frame.locator('.remote-host').innerText();
     assert.match(host, protocol === 'ssh' ? /ssh-remote@/ : /(attached-container|dev-container)@/);
     await page.keyboard.press('Control+Shift+p');

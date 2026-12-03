@@ -16,7 +16,7 @@ import {
 import { type Snapshot, fileProof, selected, safeFile } from './repository';
 import { filePatch, selectedPatch } from './changes';
 import { type Action, type Params } from './actions';
-import { guardIgnored } from './ignored';
+import { guardCheckoutPaths, guardIgnored } from './ignored';
 import { protectLfs } from './lfs';
 import { pushPlan, addresses, validRef, remoteName, remoteOid, type PushPlan } from './remote';
 import type { Recovery } from './recovery';
@@ -356,9 +356,24 @@ export async function prepare(
     }
     case 'branchSwitch':
       await ref(name);
-      clean();
-      git(['switch', '--no-overwrite-ignore', '--no-guess', '--', name]);
-      plan.post = (n) => n.branch === name;
+      if (s.files.length) {
+        if (!s.head || s.files.some((f) => f.conflict)) throw new Error('CLEAN_WORKTREE_REQUIRED');
+        const target = await commit(src || 'refs/heads/' + name);
+        const paths = s.files.flatMap((f) => (f.original ? [f.raw, f.original] : [f.raw]));
+        await guardCheckoutPaths(g, root, s.head, target, paths, 'SWITCH_PATH_AT_RISK');
+      }
+      if (src) {
+        if (
+          !src.startsWith('refs/remotes/') ||
+          !s.refs.some((r) => r.name === src && !r.symbolic) ||
+          s.refs.some((r) => r.name === 'refs/heads/' + name)
+        )
+          throw new Error('INVALID_REF');
+        git(['switch', '--no-overwrite-ignore', '--no-guess', '--track', '-c', name, '--', src]);
+      } else git(['switch', '--no-overwrite-ignore', '--no-guess', '--', name]);
+      plan.post = (n) =>
+        n.branch === name &&
+        (!src || n.refs.some((r) => r.name === 'refs/heads/' + name && r.upstream === src));
       break;
     case 'branchRename':
       await ref(src);

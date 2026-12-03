@@ -174,6 +174,14 @@ async function standalone() {
         window.qaReleaseDetail = () => {
           if (held) reply(held);
         };
+        let pendingGeneration;
+        window.qaReleaseGeneration = () => {
+          if (pendingGeneration) reply(pendingGeneration);
+        };
+        window.qaStaged = (staged) => {
+          model.repos.find((r) => r.id === model.repo).counts[0] = staged ? 1 : 0;
+          reply({ ...model, revision: ++model.revision });
+        };
         window.acquireVsCodeApi = () => ({
           getState: () => state,
           setState: (x) => {
@@ -187,6 +195,41 @@ async function standalone() {
             if (m.type === 'draft') {
               drafts[m.repo] = m.text;
               model.draft = m.text;
+            }
+            const response = {
+              type: m.type,
+              requestId: m.id,
+              repo: m.repo,
+              snapshot: m.snapshot,
+              generation: m.generation,
+            };
+            if (m.type === 'repoInfo') {
+              reply({
+                ...response,
+                info: {
+                  owner: 'Fixture Org',
+                  ownerType: 'Organization',
+                  source: 'github',
+                  start: '2022-06-07T12:00:00Z',
+                  end: '2026-12-01T12:00:00Z',
+                },
+              });
+              return;
+            }
+            if (m.type === 'branches') {
+              reply({
+                ...response,
+                branches: ['main', 'feat/sidebar'].map((name) => ({
+                  ref: 'refs/heads/' + name,
+                  name,
+                  remote: false,
+                })),
+              });
+              return;
+            }
+            if (m.type === 'generateMessage') {
+              pendingGeneration = { ...response, text: 'Update staged API paths', local: false };
+              return;
             }
             if (m.type === 'commitDetail') {
               const row = rows.find((c) => c.oid === m.ref);
@@ -260,6 +303,33 @@ async function standalone() {
     await page.getByRole('button', { name: 'Search repositories' }).click();
     await page.getByRole('button', { name: 'control-plane', exact: true }).click();
     const draft = page.getByLabel('Commit message', { exact: true });
+    const details = page.getByRole('region', { name: 'Repository details' });
+    await details.getByText('Organization', { exact: true }).waitFor();
+    assert.deepEqual(await details.locator('time').evaluateAll((dates) => dates.map((d) => d.dateTime)), [
+      '2022-06-07T12:00:00Z',
+      '2026-12-01T12:00:00Z',
+    ]);
+    const repoButton = page.getByRole('button', { name: 'control-plane', exact: true });
+    await repoButton.click();
+    await details.waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: 'Switch branch · main' }).press('ArrowDown');
+    const branch = page.getByRole('menuitemradio', { name: 'main', exact: true });
+    await branch.waitFor();
+    await branch.press('ArrowDown');
+    await page.getByRole('menuitemradio', { name: 'feat/sidebar' }).press('Escape');
+    const generate = page.getByRole('button', { name: 'Generate commit message' });
+    assert.ok(await generate.isDisabled());
+    await page.evaluate(() => window.qaStaged(true));
+    await generate.click();
+    await draft.fill('keep my edit');
+    await page.evaluate(() => window.qaReleaseGeneration());
+    assert.equal(await draft.inputValue(), 'keep my edit');
+    await generate.click();
+    await page.evaluate(() => window.qaReleaseGeneration());
+    await page.waitForFunction(
+      () => document.querySelector('.composer textarea').value === 'Update staged API paths',
+    );
+    await page.evaluate(() => window.qaStaged(false));
     await draft.fill('worktree draft');
     const clearCommittedDraft = (previous) =>
       page.evaluate(

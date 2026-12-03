@@ -12,7 +12,7 @@
 | Uzak gönderim | Kaynak ref/OID, hedef ref ve her push URL’si önizlemede sabitlenir. Normal push, lease ve silme ayrı niyetlerdir. Sunucu yanıtı kaybolduğunda aynı hedef okunur ve otomatik gönderim tekrarlanmaz. | Yeni transport, imza veya endpoint politikası eklenirse. |
 | Yerel veri | Taslak ve düzen workspace’e bağlıdır. Journal sürümlüdür. Yedekler ayrı storage alanındadır. Teşhis dışa aktarımı izin listesine dayanır. Genel Git ve kullanıcı ortamı dışa aktarılmaz. | Yeni alan, saklama süresi veya depolama biçimi gerektiğinde. |
 | Sürüm tabanı | Manifest ve tipler VS Code 1.96.0 tabanını kullanır. Git alt sınırı 2.43’tür. Kısmi klonlarda otomatik ağ erişimi kapalıdır. Derleme araçları npm kilit dosyasında sabittir. | Destek matrisinde yeni sürüm veya API yer aldığında. |
-| Paket kimliği | `local-preview.git-orchestrator@0.10.0` yalnız önizleme paket kimliğidir. Depodaki GPLv3 ve özgün amblemler korunur. Paket sahibinin Marketplace publisher kararı ayrıca alınır. | Bölüm 27 kabul kaydı kapanıp gerçek yayın kimliği belirlendiğinde. |
+| Paket kimliği | `local-preview.git-orchestrator@0.11.0` yalnız önizleme paket kimliğidir. Depodaki GPLv3 ve özgün amblemler korunur. Paket sahibinin Marketplace publisher kararı ayrıca alınır. | Bölüm 27 kabul kaydı kapanıp gerçek yayın kimliği belirlendiğinde. |
 
 ## Paketleme ve dağıtım
 

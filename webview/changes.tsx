@@ -9,6 +9,7 @@ import {
   type Act,
   type FileRow,
 } from './model';
+import { FileIcon, useIconFonts } from './file-icon';
 import { Icon, IconButton, Menu, Section } from './controls';
 
 function FileGroup({
@@ -70,7 +71,7 @@ function FileGroup({
                 title={f.label}
                 onClick={() => invoke('diff')}
               >
-                <Icon name="file-code" />
+                <FileIcon mark={f.icon} />
                 <span>{name}</span>
                 <small>{parts.join('/')}</small>
               </button>
@@ -101,18 +102,81 @@ export function Changes({
   const [text, setText] = useState(m.draft),
     [files, setFiles] = useState(m.files),
     [loading, setLoading] = useState(false);
+  useIconFonts(m.iconFonts, m.iconRevision);
+  const repaint = useRef(new Set<string>());
+  const loaded = useRef(files.length);
+  loaded.current = files.length;
+  const previousTheme = useRef(m.iconRevision);
   const pending = useRef('');
+  const generation = useRef('');
+  const draft = useRef(m.draft);
+  const [generating, setGenerating] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  const writeDraft = (value: string) => {
+    draft.current = value;
+    setText(value);
+    send('draft', { ...context(m), text: value });
+  };
+  const generate = () => {
+    if (generation.current) return;
+    setFeedback('');
+    setGenerating(true);
+    generation.current = send('generateMessage', context(m));
+  };
   useEffect(() => {
     setFiles(m.files);
     setLoading(false);
     pending.current = '';
+    repaint.current.clear();
+    generation.current = '';
+    setGenerating(false);
+    setFeedback('');
   }, [m.session, m.repo, m.snapshot, m.generation]);
+  useEffect(() => {
+    if (previousTheme.current === m.iconRevision) return;
+    previousTheme.current = m.iconRevision;
+    repaint.current.clear();
+    setFiles((prev) => m.files.concat(prev.slice(m.files.length)));
+    for (let offset = m.files.length; offset > 0 && offset < loaded.current; offset += 250)
+      repaint.current.add(send('files', { ...context(m), offset }));
+  }, [m.iconRevision]);
   useEffect(() => {
     const listen = (e: MessageEvent) => {
       const a = e.data;
-      if (a.type === 'draftCleared' && a.repo === m.repo)
-        setText((current) => (current === a.previous ? '' : current));
+      if (a.type === 'draftCleared' && a.repo === m.repo && draft.current === a.previous) {
+        draft.current = '';
+        setText('');
+        generation.current = '';
+        setGenerating(false);
+        setFeedback('');
+      }
+      if (
+        generation.current &&
+        a.requestId === generation.current &&
+        sameContext(a, m) &&
+        (a.type === 'generateMessage' || a.type === 'readError')
+      ) {
+        generation.current = '';
+        setGenerating(false);
+        if (a.type === 'readError') setFeedback(a.message);
+        else {
+          writeDraft(a.text);
+          setFeedback(a.local ? 'localSuggestion' : 'modelSuggestion');
+        }
+      }
+      if (a.type === 'files' && repaint.current.delete(a.requestId) && sameContext(a, m)) {
+        if (a.iconRevision === m.iconRevision)
+          setFiles((prev) => [
+            ...prev.slice(0, a.offset),
+            ...a.files,
+            ...prev.slice(a.offset + a.files.length),
+          ]);
+      }
       if (a.type === 'files' && a.requestId === pending.current && sameContext(a, m)) {
+        if (a.iconRevision !== m.iconRevision) {
+          pending.current = send('files', { ...context(m), offset: a.offset });
+          return;
+        }
         pending.current = '';
         setLoading(false);
         setFiles((prev) => (prev.length === a.offset ? prev.concat(a.files) : prev));
@@ -120,7 +184,7 @@ export function Changes({
     };
     window.addEventListener('message', listen);
     return () => window.removeEventListener('message', listen);
-  }, [m.repo, m.snapshot, m.generation]);
+  }, [m.repo, m.snapshot, m.generation, m.iconRevision]);
   const groups = [
     { label: 'conflict', key: 'conflict', files: files.filter((f) => f.conflict) },
     { label: 'stagedGroup', key: 'staged', files: files.filter((f) => f.staged && !f.conflict) },
@@ -140,7 +204,7 @@ export function Changes({
   const commit = () => {
     if (canCommit) act('commit', { text });
   };
-  const menu = ['push', 'pull', 'fetch', 'action', 'restoreBackup'].map((k) => ({
+  const menu = ['action', 'restoreBackup'].map((k) => ({
     label: t(k),
     run: () => act(k),
   }));
@@ -149,28 +213,80 @@ export function Changes({
       name="changes"
       label={t('changes')}
       hint={r?.name}
-      actions={<Menu label={t('changesMenu')} items={[...menu, { label: t('jobs'), run: showJobs }]} />}
+      actions={
+        <>
+          {r && (
+            <div className="transport-actions" role="group" aria-label={t('network')}>
+              <IconButton
+                name="cloud-download"
+                label={t('fetchButton')}
+                onClick={() => act('fetch', { quick: true })}
+              />
+              {r.kind !== 'bare' && (
+                <IconButton
+                  name="repo-pull"
+                  label={t('pullButton')}
+                  onClick={() => act('pull', { quick: true })}
+                />
+              )}
+              <IconButton
+                name="repo-push"
+                label={t('pushButton')}
+                onClick={() => act('push', { quick: true })}
+              />
+            </div>
+          )}
+          <Menu
+            label={t('changesMenu')}
+            items={[
+              ...(r ? [{ label: t('forcePush'), run: () => act('lease', { quick: true }) }] : []),
+              ...menu,
+              { label: t('jobs'), run: showJobs },
+            ]}
+          />
+        </>
+      }
     >
       {r && r.kind !== 'bare' ? (
         <>
           <div className="composer">
-            <textarea
-              aria-label={t('draft')}
-              placeholder={t('draft')}
-              rows={2}
-              maxLength={65536}
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value);
-                send('draft', { ...context(m), text: e.target.value });
-              }}
-              onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                  e.preventDefault();
-                  commit();
-                }
-              }}
-            />
+            <div className="message-field">
+              <textarea
+                aria-label={t('draft')}
+                placeholder={t('draft')}
+                rows={2}
+                maxLength={65536}
+                value={text}
+                onChange={(e) => {
+                  generation.current = '';
+                  setGenerating(false);
+                  setFeedback('');
+                  writeDraft(e.target.value);
+                }}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    commit();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="icon-button generate-message"
+                aria-label={t('generateMessage')}
+                title={t('generateHint')}
+                disabled={!m.snapshot || !r.counts[0] || !!r.counts[3] || generating}
+                aria-busy={generating}
+                onClick={generate}
+              >
+                <Icon name={generating ? 'loading codicon-modifier-spin' : 'sparkle'} />
+              </button>
+            </div>
+            {(generating || feedback) && (
+              <small role="status" className="generation-note">
+                {generating ? t('generating') : t(feedback)}
+              </small>
+            )}
             <div className="commit-split">
               <button className="primary" disabled={!canCommit} onClick={commit}>
                 <Icon name="check" />

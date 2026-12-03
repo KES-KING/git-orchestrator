@@ -11,6 +11,11 @@ import { prepare, type Plan } from './planner';
 import { actions, groups, type Action } from './actions';
 import { History } from './history';
 import { commitDetail, introducedCommits, historicalFile } from './commit-detail';
+import { iconCatalog, loadFileTheme, installedIconRoots } from './icon-theme';
+import { branchOptions } from './branches';
+import { RepositoryDetails } from './repo-info';
+import { messageForIndex } from './commit-message';
+import { suggestWithModel } from './message-model';
 import { parameters, pick, many, input, destination, Dismissed } from './dialogs';
 import { parseRequest, type Request } from './protocol';
 import { Documents, inspect } from './inspector';
@@ -35,7 +40,19 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
   private epoch = 0;
   private selectedId = '';
   private view?: v.WebviewView;
+  private iconLoad = 0;
+  private iconCatalog?: ReturnType<typeof iconCatalog>;
+  private iconRevision = 0;
+  private icons?: Awaited<ReturnType<typeof loadFileTheme>>;
   private reads = new Map<string, AbortController>();
+  private readonly details = new RepositoryDetails(async (signIn) => {
+    const session = await v.authentication.getSession(
+      'github',
+      ['repo'],
+      signIn ? { createIfNone: true } : { silent: true },
+    );
+    return session?.accessToken;
+  });
   private readonly session = randomUUID();
   private revision = 0;
   private discovery = 0;
@@ -327,6 +344,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
     });
   }
   private files(s: Snapshot | undefined, offset = 0) {
+    const icon = s && this.icons?.resolver(s.repo.root);
     return (
       s?.files
         .slice(offset, offset + 250)
@@ -334,6 +352,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
           id,
           label,
           xy,
+          icon: icon?.(label),
           sub,
           staged,
           unstaged,
@@ -357,6 +376,8 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       generation: s?.generation ?? 0,
       repos: this.summaries(),
       files: this.files(s),
+      iconRevision: this.iconRevision,
+      iconFonts: this.icons?.fonts ?? [],
       total: s?.files.length ?? 0,
       fileTotals: {
         staged: s?.files.filter((f) => f.staged && !f.conflict).length ?? 0,
@@ -380,15 +401,35 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
     for (const read of this.reads.values()) read.abort();
     this.reads.clear();
   }
-  resolveWebviewView(view: v.WebviewView) {
+  private async refreshIcons() {
+    const view = this.view;
+    if (!view) return;
+    const revision = ++this.iconLoad;
+    const catalog = await (this.iconCatalog ??= iconCatalog(this.ctx));
+    const theme = await loadFileTheme(view.webview, revision, catalog).catch(() => undefined);
+    if (this.view !== view || this.iconLoad !== revision) return;
+    this.icons = theme;
+    this.iconRevision = revision;
+    const allowed = view.webview.options.localResourceRoots ?? [];
+    const missing = (theme?.roots ?? []).filter(
+      (root) => !allowed.some((uri) => uri.toString() === root.toString()),
+    );
+    if (missing.length)
+      view.webview.options = { enableScripts: true, localResourceRoots: [...allowed, ...missing] };
+    this.sendState();
+  }
+  async resolveWebviewView(view: v.WebviewView) {
     this.view = view;
     const dir = v.Uri.joinPath(this.ctx.extensionUri, 'dist');
     const web = view.webview;
-    web.options = { enableScripts: true, localResourceRoots: [dir] };
+    const catalog = await (this.iconCatalog ??= iconCatalog(this.ctx));
+    web.options = { enableScripts: true, localResourceRoots: [dir, ...installedIconRoots(catalog)] };
     const nonce = randomBytes(18).toString('base64');
     const resource = (name: string) => web.asWebviewUri(v.Uri.joinPath(dir, name)).toString();
     web.html =
       '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src ' +
+      web.cspSource +
+      '; img-src ' +
       web.cspSource +
       '; font-src ' +
       web.cspSource +
@@ -401,6 +442,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       '" src="' +
       resource('webview.js') +
       '"></script></body></html>';
+    void this.refreshIcons();
     view.onDidChangeVisibility(() => {
       if (view.visible) this.sendState();
     });
@@ -501,7 +543,16 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       s = this.states.get(m.repo!);
     const stale = (s?.id ?? '') !== m.snapshot || (s?.generation ?? 0) !== m.generation;
     if (
-      ['files', 'history', 'commitDetail', 'combined', 'merged'].includes(m.type) &&
+      [
+        'files',
+        'history',
+        'commitDetail',
+        'combined',
+        'merged',
+        'branches',
+        'repoInfo',
+        'generateMessage',
+      ].includes(m.type) &&
       (m.repo !== this.selectedId || stale)
     ) {
       this.sendState(m.id);
@@ -531,48 +582,69 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
         generation: s.generation,
         ...value,
       });
-    if (m.type === 'files') {
-      await reply('files', { files: this.files(s, m.offset), offset: m.offset });
+    if (m.type === 'branches') {
+      await reply('branches', { branches: branchOptions(s) });
       return;
     }
-    if (m.type === 'history' || m.type === 'commitDetail' || m.type === 'combined' || m.type === 'merged') {
+    if (m.type === 'files') {
+      await reply('files', {
+        files: this.files(s, m.offset),
+        offset: m.offset,
+        iconRevision: this.iconRevision,
+      });
+      return;
+    }
+    if (
+      m.type === 'history' ||
+      m.type === 'commitDetail' ||
+      m.type === 'combined' ||
+      m.type === 'merged' ||
+      m.type === 'repoInfo' ||
+      m.type === 'generateMessage'
+    ) {
       const channel = m.type;
       this.reads.get(channel)?.abort();
       const ctrl = new AbortController();
       this.reads.set(channel, ctrl);
       try {
-        const result =
-          channel === 'history'
-            ? {
-                rows: await this.history.page(s, { ...m.query, offset: m.offset }, ctrl.signal),
-                offset: m.offset,
-              }
-            : channel === 'combined'
+        let result: object;
+        if (channel === 'repoInfo')
+          result = { info: await this.details.read(this.git, s, m.signIn === true, ctrl.signal) };
+        else if (channel === 'generateMessage') {
+          result = await messageForIndex(this.git, s, this.language, ctrl.signal, suggestWithModel);
+        } else
+          result =
+            channel === 'history'
               ? {
-                  text: await this.git.text(
-                    repo.root,
-                    [
-                      'show',
-                      '--cc',
-                      '--format=',
-                      '--no-color',
-                      '--no-notes',
-                      '--no-show-signature',
-                      '--no-ext-diff',
-                      '--no-textconv',
-                      '--patch',
-                      m.ref!,
-                      '--',
-                    ],
-                    { signal: ctrl.signal, limit: 4 * 1024 * 1024 },
-                  ),
+                  rows: await this.history.page(s, { ...m.query, offset: m.offset }, ctrl.signal),
+                  offset: m.offset,
                 }
-              : channel === 'merged'
+              : channel === 'combined'
                 ? {
-                    rows: await introducedCommits(this.git, s, m.ref!, m.offset ?? 0, ctrl.signal),
-                    offset: m.offset,
+                    text: await this.git.text(
+                      repo.root,
+                      [
+                        'show',
+                        '--cc',
+                        '--format=',
+                        '--no-color',
+                        '--no-notes',
+                        '--no-show-signature',
+                        '--no-ext-diff',
+                        '--no-textconv',
+                        '--patch',
+                        m.ref!,
+                        '--',
+                      ],
+                      { signal: ctrl.signal, limit: 4 * 1024 * 1024 },
+                    ),
                   }
-                : { detail: await commitDetail(this.git, s, m.ref!, m.parent, ctrl.signal) };
+                : channel === 'merged'
+                  ? {
+                      rows: await introducedCommits(this.git, s, m.ref!, m.offset ?? 0, ctrl.signal),
+                      offset: m.offset,
+                    }
+                  : { detail: await commitDetail(this.git, s, m.ref!, m.parent, ctrl.signal) };
         if (!ctrl.signal.aborted) await reply(channel, result);
       } catch (e) {
         if (!ctrl.signal.aborted) await reply('readError', { message: this.errorText(e) });
@@ -654,6 +726,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       m.selection,
       m.ref,
       m.text !== undefined,
+      m.quick,
     );
     if (
       p.ids?.length &&
@@ -1019,7 +1092,14 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
           if (r) this.schedule(r.root);
         }
       }),
+      v.window.onDidChangeActiveColorTheme(() => void this.refreshIcons()),
+      v.extensions.onDidChange(() => {
+        this.iconCatalog = undefined;
+        void this.refreshIcons();
+      }),
       v.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration('workbench.iconTheme') || e.affectsConfiguration('files.associations'))
+          void this.refreshIcons();
         if (e.affectsConfiguration('gitOrchestrator')) {
           if (
             e.affectsConfiguration('gitOrchestrator.autoFetchMinutes') ||

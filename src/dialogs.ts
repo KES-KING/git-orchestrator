@@ -5,7 +5,8 @@ import { Git, fields, hash, display } from './git';
 import { type Snapshot } from './repository';
 import { filePatch, choices } from './changes';
 import { worktrees } from './planner';
-import { remoteNames } from './remote';
+import { switchParams } from './branches';
+import { remoteNames, toolbarTarget } from './remote';
 import type { Recovery } from './recovery';
 type T = (k: string) => string;
 export class Dismissed extends Error {}
@@ -78,6 +79,7 @@ export async function parameters(
   ids: string[] = [],
   initialRef = '',
   useCommitDefaults = false,
+  quick = false,
 ): Promise<Params> {
   const p: Params = {},
     root = s.repo.root,
@@ -98,6 +100,13 @@ export async function parameters(
     p.target = await input(t('target'), p.source || '');
     if (!tag && !del) p.upstream = await yes(t, t('setUpstream'));
   };
+  if (quick) {
+    const target = await toolbarTarget(g, s, a);
+    if (target) {
+      if (a === 'pull') target.mode = await choose(t('strategy'), ['ff-only', 'merge', 'rebase']);
+      return target;
+    }
+  }
   if (['stage', 'unstage', 'stageLines', 'unstageLines', 'discard', 'clean'].includes(a)) {
     if (a === 'clean' && !ids.length) p.ignored = await yes(t, t('ignored'));
     const candidates = p.ignored
@@ -220,6 +229,15 @@ export async function parameters(
       p.target = await name();
       break;
     case 'branchSwitch':
+      if (initialRef)
+        return switchParams(
+          s,
+          initialRef,
+          initialRef.startsWith('refs/remotes/') ? await remoteNames(g, root) : [],
+          (name) => input(t('newLocalBranch'), name),
+        );
+      p.name = await branch();
+      break;
     case 'branchDelete':
     case 'branchForceDelete':
       p.name = await branch();

@@ -43,6 +43,9 @@ export interface Request {
     | 'draft'
     | 'view'
     | 'history'
+    | 'branches'
+    | 'repoInfo'
+    | 'generateMessage'
     | 'commitDetail'
     | 'combined'
     | 'merged'
@@ -58,6 +61,8 @@ export interface Request {
   ref?: string;
   parent?: string;
   text?: string;
+  quick?: boolean;
+  signIn?: boolean;
   offset?: number;
   query?: Record<string, string>;
   job?: string;
@@ -69,8 +74,23 @@ const keys: Record<Request['type'], string[]> = {
   ready: [],
   select: ['repo'],
   view: ['repo', 'snapshot', 'generation', 'text'],
-  act: ['repo', 'snapshot', 'generation', 'action', 'selection', 'side', 'ref', 'parent', 'job', 'text'],
+  act: [
+    'quick',
+    'repo',
+    'snapshot',
+    'generation',
+    'action',
+    'selection',
+    'side',
+    'ref',
+    'parent',
+    'job',
+    'text',
+  ],
   draft: ['repo', 'snapshot', 'generation', 'text'],
+  branches: ['repo', 'snapshot', 'generation'],
+  repoInfo: ['repo', 'snapshot', 'generation', 'signIn'],
+  generateMessage: ['repo', 'snapshot', 'generation'],
   history: ['repo', 'snapshot', 'generation', 'query', 'offset'],
   commitDetail: ['repo', 'snapshot', 'generation', 'ref', 'parent'],
   combined: ['repo', 'snapshot', 'generation', 'ref'],
@@ -121,6 +141,18 @@ export function parseRequest(x: unknown): Request {
     throw new Error('INVALID_SELECTION');
   if (m.side !== undefined && !['staged', 'unstaged', 'untracked', 'conflict'].includes(String(m.side)))
     throw new Error('INVALID_REQUEST');
+  if (
+    m.quick !== undefined &&
+    (m.quick !== true || !['push', 'pull', 'fetch', 'lease'].includes(String(m.action)))
+  )
+    throw new Error('INVALID_REQUEST');
+  if (m.signIn !== undefined && typeof m.signIn !== 'boolean') throw new Error('INVALID_REQUEST');
+  if (
+    m.action === 'branchSwitch' &&
+    m.ref !== undefined &&
+    (typeof m.ref !== 'string' || !/^refs\/(heads|remotes)\/.+/.test(m.ref))
+  )
+    throw new Error('INVALID_REF');
   const objectId = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
   if (
     (['commitDetail', 'combined', 'merged'].includes(String(m.type)) ||

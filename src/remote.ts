@@ -11,6 +11,38 @@ export async function remoteName(g: Git, root: string, value: string) {
   if (!(await remoteNames(g, root)).includes(token(value))) throw new Error('UNKNOWN_REMOTE');
   return value;
 }
+// Toolbar commands use the current branch only when Git names a single target.
+export async function toolbarTarget(g: Git, s: Snapshot, action: string): Promise<Params | undefined> {
+  const root = s.repo.root;
+  const remotes = await remoteNames(g, root);
+  const tracking =
+    s.branch && s.upstream
+      ? (
+          await g.text(root, [
+            'for-each-ref',
+            '--format=%(upstream:remotename)%00%(upstream:remoteref)',
+            '--',
+            'refs/heads/' + s.branch,
+          ])
+        ).split('\0')
+      : [];
+  const [remote, upstream] = tracking;
+  if (action === 'fetch') {
+    const target = remotes.includes(remote) ? remote : remotes.length === 1 ? remotes[0] : undefined;
+    return target ? { remote: target } : undefined;
+  }
+  if (!s.branch || !remotes.includes(remote) || !upstream?.startsWith('refs/heads/')) return;
+  const branch = upstream.slice(11);
+  if (action === 'pull') return { remote, source: branch };
+  // A triangular workflow or an explicit push refspec needs the full target picker.
+  const configured = await g.run(root, [
+    'config',
+    '--get-regexp',
+    '^(branch\\..*\\.pushremote|remote\\.pushdefault|remote\\..*\\.push|push\\.default)$',
+  ]);
+  if (configured.kind !== 'exit' || configured.code !== 1 || branch !== s.branch) return;
+  return { remote, source: s.branch, target: branch };
+}
 export async function addresses(g: Git, root: string, remote: string, push: boolean) {
   await remoteName(g, root, remote);
   const urls = (await g.text(root, ['remote', 'get-url', ...(push ? ['--push'] : []), '--all', remote]))
