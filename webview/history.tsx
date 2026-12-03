@@ -364,7 +364,7 @@ export function Graph({
     [scroll, setScroll] = useState(0),
     [height, setHeight] = useState(360);
   const [base, setBase] = useState<Commit>();
-  const [pair, setPair] = useState<{ from: string; to: string }>();
+  const [pair, setPair] = useState<{ base: Commit; target: Commit }>();
   const applyQuery = useCallback((q: Query) => {
     setQuery(q);
     select('');
@@ -461,7 +461,9 @@ export function Graph({
       ? t(query.direction === 'incoming' ? 'incomingPreview' : 'outgoingPreview') +
         ' · ' +
         (repo?.upstream ?? '—')
-      : Object.values(query).join(' · ');
+      : Object.entries(query)
+          .map(([key, value]) => (key === 'ref' ? refName(String(value)) : value))
+          .join(' · ');
   return (
     <Section
       name="history"
@@ -571,7 +573,7 @@ export function Graph({
                   {
                     label: t('compareWithSelected'),
                     run: () => {
-                      setPair({ from: base.oid, to: c.oid });
+                      setPair({ base, target: c });
                       select('');
                     },
                   },
@@ -689,7 +691,7 @@ export function Graph({
       </div>
       {pair && (
         <Comparison
-          key={pair.from + pair.to}
+          key={pair.base.oid + pair.target.oid}
           {...{ m, t, act, ...pair }}
           close={() => {
             setPair(undefined);

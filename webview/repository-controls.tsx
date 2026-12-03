@@ -56,9 +56,9 @@ function PullStatus({ m, t }: { m: Model; t: T }) {
     failed = checks.filter((c) => c.state === 'failed').length,
     pending = checks.filter((c) => c.state === 'pending').length;
   const text = failed
-    ? failed + ' ' + t('checksFailed')
+    ? failed + ' ' + t(failed === 1 ? 'checkFailed' : 'checksFailed')
     : pending
-      ? pending + ' ' + t('checksPending')
+      ? pending + ' ' + t(pending === 1 ? 'checkPending' : 'checksPending')
       : pull.checksIncomplete
         ? t('checksPartial')
         : checks.some((c) => c.state === 'passed')

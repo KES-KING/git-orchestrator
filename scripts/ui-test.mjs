@@ -98,6 +98,8 @@ export async function runInstalledUI(options, sandbox, runTests) {
       .press('Shift+F10');
     await frame.getByRole('menuitem', { name: 'Compare with selected commit' }).click();
     const comparison = frame.getByRole('complementary', { name: 'Commit comparison' });
+    await comparison.getByText('Initial api', { exact: true }).waitFor();
+    await comparison.getByText('Update the service configuration', { exact: true }).waitFor();
     await comparison.getByText('src/config.ts', { exact: true }).waitFor();
     await comparison.getByRole('button', { name: 'Close' }).click();
     console.log('INSTALLED_TWO_COMMIT_COMPARISON_OK');
@@ -266,9 +268,10 @@ async function standalone() {
           state = {},
           drafts = {};
         const reply = (m) => queueMicrotask(() => dispatchEvent(new MessageEvent('message', { data: m })));
+        const oid = (index) => (index + 1).toString(16).padStart(8, '0').padEnd(40, '0');
         const rows = Array.from({ length: 200 }, (_, i) => ({
-          oid: i.toString(16).padStart(40, '0'),
-          parents: [(i + 1).toString(16).padStart(40, '0')],
+          oid: oid(i),
+          parents: [oid(i + 1)],
           author: 'Fixture',
           authorTime: '2026-01-01T10:00:00Z',
           time: '2026-01-01T10:00:00Z',
@@ -568,6 +571,9 @@ async function standalone() {
     await page.getByRole('button', { name: 'Change 1', exact: true }).press('Shift+F10');
     await page.getByRole('menuitem', { name: 'Compare with selected commit' }).click();
     const comparison = page.getByRole('complementary', { name: 'Commit comparison' });
+    await comparison.getByText('Change 0', { exact: true }).waitFor();
+    await comparison.getByText('Change 1', { exact: true }).waitFor();
+    await comparison.getByText('1 changed file', { exact: false }).waitFor();
     await comparison.getByText('src/payment.ts', { exact: true }).waitFor();
     await capture(page, 'commit-comparison');
     await comparison.getByRole('button', { name: 'Close' }).click();

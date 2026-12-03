@@ -1251,6 +1251,30 @@ dialog li {
 .compare-totals {
   margin: 5px 0;
 }
+.compare-range {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
+  row-gap: 3px;
+}
+.compare-range > div {
+  display: contents;
+}
+.compare-range dt {
+  color: var(--vscode-descriptionForeground);
+}
+.compare-range dd {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+.compare-range dd > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .compare-file {
   width: 100%;
 }

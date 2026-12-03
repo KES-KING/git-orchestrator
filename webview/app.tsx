@@ -458,7 +458,9 @@ function App() {
                         <small>
                           {member.state === 'active'
                             ? member.changes
-                              ? member.changes + ' ' + t('taskChanges')
+                              ? member.changes +
+                                ' ' +
+                                t(member.changes === 1 ? 'changedFile' : 'changedFiles')
                               : t('cleanTree')
                             : t(member.state)}
                           {' · '}

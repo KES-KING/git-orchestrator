@@ -2,22 +2,25 @@ import { useEffect, useState } from 'react';
 import { context, sameContext, send, type Model, type T, type Act } from './model';
 import { Icon, IconButton } from './controls';
 import type { TreeComparison } from '../src/commit-detail';
+import type { Commit } from '../src/history';
 
 export function Comparison({
   m,
   t,
   act,
-  from,
-  to,
+  base,
+  target,
   close,
 }: {
   m: Model;
   t: T;
   act: Act;
-  from: string;
-  to: string;
+  base: Commit;
+  target: Commit;
   close: () => void;
 }) {
+  const from = base.oid,
+    to = target.oid;
   const key = JSON.stringify([m.session, m.repo, m.snapshot, m.generation, from, to]);
   const [answer, set] = useState<{ key: string; value?: TreeComparison; error?: string }>();
   const [limit, more] = useState(100);
@@ -40,14 +43,22 @@ export function Comparison({
         <strong>{t('pairResult')}</strong>
         <IconButton name="close" label={t('close')} onClick={close} />
       </header>
-      <p className="compare-range">
-        <code title={from}>{from.slice(0, 9)}</code> → <code title={to}>{to.slice(0, 9)}</code>
-      </p>
+      <dl className="compare-range">
+        {[base, target].map((revision, index) => (
+          <div key={revision.oid}>
+            <dt>{t(index === 0 ? 'compareFrom' : 'compareTo')}</dt>
+            <dd>
+              <code title={revision.oid}>{revision.oid.slice(0, 9)}</code>
+              <span title={revision.subject}>{revision.subject || t('untitledCommit')}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
       {result ? (
         <>
           <p className="compare-totals">
-            {result.files.length} {t('changedFiles')} <span className="plus">+{result.added}</span>{' '}
-            <span className="minus">−{result.deleted}</span>
+            {result.files.length} {t(result.files.length === 1 ? 'changedFile' : 'changedFiles')}{' '}
+            <span className="plus">+{result.added}</span> <span className="minus">−{result.deleted}</span>
           </p>
           {result.files.slice(0, limit).map((f) => (
             <button
