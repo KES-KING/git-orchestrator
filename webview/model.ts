@@ -43,6 +43,7 @@ export interface Model {
   revision: number;
   repo: string;
   snapshot: string;
+  historyId: string;
   generation: number;
   language: string;
   trusted: boolean;

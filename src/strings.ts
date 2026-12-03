@@ -1,4 +1,16 @@
 export const strings: Record<string, readonly [string, string]> = {
+  commitActivity: ['Daily commit activity', 'Günlük commit etkinliği'],
+  activityScope: ['All branches and tags, by author date', 'Yazar tarihine göre tüm dallar ve etiketler'],
+  activityCount: ['{n} commits', '{n} commit'],
+  activityOne: ['1 commit', '1 commit'],
+  activityLess: ['Less', 'Az'],
+  activityMore: ['More', 'Çok'],
+  activityShallow: ['Available clone history', 'Klonda görülen geçmiş'],
+  activityEmpty: ['No commits yet', 'Henüz commit yok'],
+  activityKeys: [
+    'Use arrow keys to explore days. Home and End go to the first and last day.',
+    'Günleri ok tuşlarıyla gezebilirsiniz. Home ilk, End son güne gider.',
+  ],
   combinedDiff: ['Combined merge diff', 'Birleşik merge farkı'],
   repoMenu: ['Repository actions', 'Depo işlemleri'],
   graphMenu: ['Graph actions', 'Grafik işlemleri'],
@@ -405,7 +417,10 @@ export const strings: Record<string, readonly [string, string]> = {
     'This action needs a working tree. Open a linked worktree.',
     'Bu işlem çalışma ağacı gerektirir. Bağlı bir worktree açın.',
   ],
-  diag_SWITCH_PATH_AT_RISK: ['Switching would affect a locally changed path. Commit or stash it first.', 'Dal geçişi yerel değişikliği olan bir dosyayı etkiliyor. Önce commit oluşturun veya stash kullanın.'],
+  diag_SWITCH_PATH_AT_RISK: [
+    'Switching would affect a locally changed path. Commit or stash it first.',
+    'Dal geçişi yerel değişikliği olan bir dosyayı etkiliyor. Önce commit oluşturun veya stash kullanın.',
+  ],
   diag_CLEAN_WORKTREE_REQUIRED: [
     'Review local changes and commit or stash the desired scope first.',
     'Önce yerel değişiklikleri inceleyip istediğiniz kapsamı commit veya stash ile kaydedin.',

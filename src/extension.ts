@@ -258,7 +258,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       v.Disposable.from(
         track(repo.root, '**/*'),
         track(repo.gitDir, '{HEAD,index,MERGE_HEAD,CHERRY_PICK_HEAD,REVERT_HEAD,rebase-merge/*}'),
-        track(repo.commonDir, '{packed-refs,refs/**,config}'),
+        track(repo.commonDir, '{packed-refs,refs/**,config,shallow}'),
       ),
     );
   }
@@ -322,7 +322,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
         path: r.root,
         host: r.host,
         kind: r.kind,
-        shallow: r.shallow,
+        shallow: s?.repo.shallow ?? r.shallow,
         partial: r.partial,
         branch: s?.branch,
         head: s?.head,
@@ -373,6 +373,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       trusted: v.workspace.isTrusted,
       repo: this.selectedId,
       snapshot: s?.id ?? '',
+      historyId: s?.historyId ?? '',
       generation: s?.generation ?? 0,
       repos: this.summaries(),
       files: this.files(s),
@@ -541,11 +542,15 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
     }
     const repo = this.repos.get(m.repo!),
       s = this.states.get(m.repo!);
-    const stale = (s?.id ?? '') !== m.snapshot || (s?.generation ?? 0) !== m.generation;
+    const stale =
+      m.type === 'activity'
+        ? s?.historyId !== m.historyId
+        : (s?.id ?? '') !== m.snapshot || (s?.generation ?? 0) !== m.generation;
     if (
       [
         'files',
         'history',
+        'activity',
         'commitDetail',
         'combined',
         'merged',
@@ -580,6 +585,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
         repo: repo.id,
         snapshot: s.id,
         generation: s.generation,
+        ...(m.type === 'activity' && { historyId: s.historyId }),
         ...value,
       });
     if (m.type === 'branches') {
@@ -596,6 +602,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
     }
     if (
       m.type === 'history' ||
+      m.type === 'activity' ||
       m.type === 'commitDetail' ||
       m.type === 'combined' ||
       m.type === 'merged' ||
@@ -608,7 +615,8 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       this.reads.set(channel, ctrl);
       try {
         let result: object;
-        if (channel === 'repoInfo')
+        if (channel === 'activity') result = { activity: await this.history.activity(s, ctrl.signal) };
+        else if (channel === 'repoInfo')
           result = { info: await this.details.read(this.git, s, m.signIn === true, ctrl.signal) };
         else if (channel === 'generateMessage') {
           result = await messageForIndex(this.git, s, this.language, ctrl.signal, suggestWithModel);

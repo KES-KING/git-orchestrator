@@ -960,3 +960,185 @@ dialog li {
   left: auto;
   right: -4px;
 }
+
+.activity-calendar,
+.activity-status {
+  margin: 0;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.activity-calendar {
+  --day-0: color-mix(in srgb, var(--text) 10%, var(--bg));
+  --day-1: #184d31;
+  --day-2: #227844;
+  --day-3: #36a357;
+  --day-4: #64d880;
+}
+.vscode-light .activity-calendar,
+.vscode-high-contrast-light .activity-calendar {
+  --day-1: #b2e7bd;
+  --day-2: #6bc680;
+  --day-3: #319551;
+  --day-4: #176334;
+}
+.activity-calendar figcaption,
+.activity-footer,
+.activity-legend,
+.activity-single-day {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.activity-calendar figcaption {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 0.92em;
+}
+.activity-calendar figcaption strong {
+  font-weight: 600;
+}
+.activity-calendar figcaption span:not(.activity-square),
+.activity-single time,
+.activity-footer,
+.activity-months,
+.activity-weekdays,
+.activity-status {
+  color: var(--muted);
+}
+.activity-calendar figcaption span:not(.activity-square),
+.activity-single time,
+.activity-footer,
+.activity-weekdays,
+.activity-months {
+  font-size: 11px;
+}
+.activity-chart {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  margin-top: 5px;
+}
+.activity-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--vscode-scrollbarSlider-background, #545454) transparent;
+  overscroll-behavior-x: contain;
+}
+.activity-strip {
+  position: relative;
+  padding-bottom: 2px;
+}
+.activity-months {
+  height: 15px;
+  line-height: 13px;
+  position: relative;
+  overflow: hidden;
+}
+.activity-months span,
+.activity-day {
+  position: absolute;
+  white-space: nowrap;
+}
+.activity-weekdays {
+  flex: none;
+  padding-top: 15px;
+}
+.activity-weekdays span {
+  display: block;
+  height: var(--activity-step);
+  line-height: var(--activity-size);
+  font-size: 10px;
+}
+.activity-row,
+.activity-day {
+  height: var(--activity-step);
+}
+.activity-row {
+  position: relative;
+}
+.activity-day {
+  display: flex;
+  align-items: flex-start;
+  gap: 3px;
+  width: var(--activity-step);
+  line-height: var(--activity-size);
+  cursor: pointer;
+}
+.activity-square {
+  display: inline-block;
+  flex: none;
+  width: var(--activity-size, 10px);
+  height: var(--activity-size, 10px);
+  border-radius: 2px;
+  background: var(--day-0);
+}
+.activity-square[data-level='1'] {
+  background: var(--day-1);
+}
+.activity-square[data-level='2'] {
+  background: var(--day-2);
+}
+.activity-square[data-level='3'] {
+  background: var(--day-3);
+}
+.activity-square[data-level='4'] {
+  background: var(--day-4);
+}
+.activity-day[data-pointed] .activity-square,
+.activity-scroll:focus-visible .activity-day[aria-selected='true'] .activity-square {
+  outline: 1px solid var(--text);
+  outline-offset: -1px;
+}
+.activity-scroll:focus-visible {
+  outline-offset: 1px;
+}
+.activity-footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  line-height: 14px;
+}
+.activity-legend {
+  --activity-size: 8px;
+  gap: 3px;
+  margin-inline-start: auto;
+}
+.activity-legend .activity-square {
+  border-radius: 1.5px;
+}
+.activity-short .activity-row,
+.activity-short .activity-day {
+  height: 16px;
+}
+.activity-short .activity-day > span {
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.activity-single-day {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  font-size: 0.92em;
+}
+.activity-single time {
+  margin-inline-start: auto;
+}
+.activity-calendar > small {
+  font-size: 11px;
+}
+.vscode-high-contrast .activity-square,
+.vscode-high-contrast-light .activity-square {
+  box-shadow: inset 0 0 0 1px var(--vscode-contrastBorder, var(--muted));
+}
+@media (forced-colors: active) {
+  .activity-square {
+    forced-color-adjust: none;
+    box-shadow: inset 0 0 0 1px GrayText;
+  }
+  .activity-scroll:focus-visible .activity-day[aria-selected='true'] .activity-square {
+    outline: 2px solid Highlight;
+  }
+}

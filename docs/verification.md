@@ -1,5 +1,15 @@
 # Git Orchestrator doğrulama ve kabul kaydı
 
+## 0.12.0 günlük commit takvimi
+
+Linux’ta Git 2.43.0 ve 2.56.1 ile 53 test geçti. Günlük sayımlar ortak ataları olan dalları, merge’leri, etiketleri, uzak takip dallarını, detached HEAD’i ve farklı saat dilimlerinde yazılmış commit’leri kapsıyor. Sığ bir klon derinleştirildiğinde aynı dal ucuyla takvimin başlangıcının geriye gittiği doğrulandı. [Git geçmişi testleri](../tests/activity.test.ts)
+
+| Kontrol | Sonuç |
+| --- | --- |
+| Tarih aralığı ve gezinme | Tarayıcıda 1, 7, 30, 365 ve 3.650 günlük geçmişler sınandı. Boş bir günün sayısı, depo değişiminde geciken yanıt ve klavyeyle ilk ve son güne erişim doğrulandı. Kurulu VSIX’te 633 commit’lik örnek deponun 365 günlük aralığı geniş panelde ve 340 pikselde kontrol edildi. [Takvim görüntüsü](images/commit-calendar.png) · [Arayüz testleri](../scripts/ui-test.mjs) |
+| VS Code ve uzak depolar | VS Code 1.96.0 ve 1.144.1’de kurulu panelin toplamı ve günlük sayısı aynı deponun Git çıktısıyla eşleşti. Remote SSH ve Dev Containers oturumlarında toplam ayrıca uzak Git sürecinden doğrulandı. Gerçek 0.11.0 paketinden 0.12.0’a yükseltmede seçili depo ve commit taslağı korundu. [Masaüstü testi](../scripts/ui-test.mjs) · [Uzak oturum testi](../scripts/remote-test.mjs) |
+| Büyük geçmiş | Yerel Linux hostunda 100.000 commit’in günlük toplamları ilk okumada 618 ms’de hesaplandı. Aynı geçmişin ikinci okuması önbellekten döndü. [Ölçüm betiği](../scripts/benchmark.ts) |
+
 ## 0.11.0 kenar çubuğu
 
 3 Aralık 2026’da Linux üzerinde VS Code 1.96.0 ve 1.144.1 için ayrı profillere VSIX kuruldu. Çekirdek testlerde 51 test geçti. Kurulan paketten ve geçici depolardan alınan sonuçlar aşağıdadır. GitHub Actions her commit için aynı paketi altı işletim sistemi ve VS Code sürümü birleşiminde yeniden sınar. [Platform sonuçları ve indirilebilir paket](https://github.com/KES-KING/git-orchestrator/actions/workflows/verify.yml?query=branch%3Amain)

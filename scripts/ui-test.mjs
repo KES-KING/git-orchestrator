@@ -6,6 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 const screenshots = process.env.GO_QA_DIR || path.join(os.tmpdir(), 'git-orchestrator-ui');
 async function capture(page, name) {
   await fs.mkdir(screenshots, { recursive: true });
@@ -50,6 +52,29 @@ export async function runInstalledUI(options, sandbox, runTests) {
     });
     const page = frame.page();
     await frame.getByRole('button', { name: 'api', exact: true }).click();
+    const calendar = frame.getByRole('grid', { name: 'Daily commit activity' });
+    await calendar.waitFor();
+    const { stdout: dates } = await promisify(execFile)(
+      'git',
+      ['log', '--format=%as', '--branches', '--remotes', '--tags', 'HEAD', '--'],
+      {
+        cwd: path.join(sandbox, 'workspace', 'api'),
+        env: options.extensionTestsEnv,
+      },
+    );
+    const committedDays = dates.trim().split(/\s+/).sort();
+    await frame
+      .locator('.activity-calendar strong')
+      .getByText(committedDays.length + ' commits', { exact: true })
+      .waitFor();
+    const last = committedDays.at(-1),
+      lastOrdinal = Date.parse(last + 'T00:00:00Z') / 86400000;
+    const lastCell = calendar.locator('[data-day="' + lastOrdinal + '"]');
+    assert.equal(
+      Number(await lastCell.getAttribute('data-count')),
+      committedDays.filter((d) => d === last).length,
+    );
+    console.log('INSTALLED_COMMIT_CALENDAR_MATCHES_GIT');
     await frame.getByRole('heading', { name: 'Changes', exact: true }).waitFor();
     await frame.getByRole('button', { name: 'readme.txt', exact: true }).waitFor();
     await frame.getByLabel('Commit message', { exact: true }).fill('worktree draft');
@@ -109,6 +134,7 @@ async function standalone() {
     language: 'en',
     repo,
     snapshot,
+    historyId: repo,
     generation: 1,
     repos,
     files: [{ id: file, label: 'src/app.ts', xy: '.M', sub: 'N...', unstaged: true }],
@@ -175,6 +201,20 @@ async function standalone() {
           if (held) reply(held);
         };
         let pendingGeneration;
+        const lastDay = Math.floor(Date.UTC(2026, 11, 3) / 86400000);
+        let span = 365,
+          holdActivity = false,
+          delayedActivity,
+          historyVersion = 0;
+        window.qaCalendar = (length, hold = false) => {
+          span = length;
+          holdActivity = hold;
+          model.historyId = (++historyVersion).toString(16).padStart(64, '0');
+          reply({ ...model, revision: ++model.revision });
+        };
+        window.qaReleaseActivity = () => {
+          if (delayedActivity) reply(delayedActivity);
+        };
         window.qaReleaseGeneration = () => {
           if (pendingGeneration) reply(pendingGeneration);
         };
@@ -190,6 +230,9 @@ async function standalone() {
           postMessage: (m) => {
             if (m.type === 'select') {
               model.repo = m.repo;
+              model.historyId = m.repo;
+              span = m.repo === base.repo ? 365 : 1;
+              holdActivity = false;
               model.draft = drafts[m.repo] ?? '';
             }
             if (m.type === 'draft') {
@@ -203,6 +246,21 @@ async function standalone() {
               snapshot: m.snapshot,
               generation: m.generation,
             };
+            if (m.type === 'activity') {
+              const days = [];
+              let total = 0;
+              for (let i = 0; i < span; i++) {
+                const n = i === span - 1 ? 9 : i === 0 ? 1 : (i * 13) % 17 < 8 ? 0 : ((i * 11) % 9) + 1;
+                if (n) {
+                  days.push([lastDay - span + 1 + i, n]);
+                  total += n;
+                }
+              }
+              const result = { ...response, historyId: m.historyId, activity: { days, total } };
+              if (holdActivity) delayedActivity = result;
+              else reply(result);
+              return;
+            }
             if (m.type === 'repoInfo') {
               reply({
                 ...response,
@@ -297,6 +355,64 @@ async function standalone() {
     assert.equal(await page.title(), 'Git Orchestrator');
     assert.equal(new URL(page.url()).origin, url);
     await page.getByRole('heading', { name: 'Repositories', exact: true }).waitFor();
+    const calendar = page.getByRole('grid', { name: 'Daily commit activity' }),
+      figure = page.locator('figure.activity-calendar');
+    const latest = Math.floor(Date.UTC(2026, 11, 3) / 86400000);
+    const cell = (day) => calendar.locator('[data-day="' + day + '"]');
+    const resizeCalendar = async (span) => {
+      await page.evaluate((n) => window.qaCalendar(n), span);
+      await calendar.waitFor();
+    };
+    await cell(latest).waitFor();
+    assert.equal(await calendar.getAttribute('aria-colcount'), '53');
+    await capture(page, 'calendar-year');
+    await resizeCalendar(1);
+    await figure.locator('.activity-single-day').waitFor();
+    assert.equal(await calendar.getByRole('gridcell').count(), 1);
+    assert.equal(await calendar.locator('time').getAttribute('datetime'), '2026-12-03');
+    await resizeCalendar(7);
+    await page.waitForFunction(
+      () => document.querySelector('.activity-short [role=grid]')?.getAttribute('aria-colcount') === '7',
+    );
+    assert.equal(await calendar.getByRole('gridcell').count(), 7);
+    await cell(latest - 5).click();
+    assert.equal(await cell(latest - 5).getAttribute('aria-selected'), 'true');
+    await calendar.press('ArrowRight');
+    assert.equal(await cell(latest - 4).getAttribute('aria-selected'), 'true');
+    await resizeCalendar(30);
+    await page.waitForFunction(() => document.querySelectorAll('.activity-day').length === 30);
+    assert.equal(await cell(latest - 1).getAttribute('data-count'), '0');
+    await cell(latest - 1).hover();
+    await figure
+      .locator('.activity-detail')
+      .getByText(/0 commits/)
+      .waitFor();
+    await page.evaluate(() => window.qaCalendar(3650, true));
+    await figure.waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: 'web-client', exact: true }).click();
+    await figure.locator('.activity-single-day').waitFor();
+    await page.evaluate(() => window.qaReleaseActivity());
+    assert.equal(await calendar.getByRole('gridcell').count(), 1);
+    await page.getByRole('button', { name: 'control-plane', exact: true }).click();
+    await resizeCalendar(3650);
+    await page.waitForFunction(
+      () => Number(document.querySelector('.activity-scroll')?.getAttribute('aria-colcount')) > 500,
+    );
+    const longStart = latest - 3649;
+    await calendar.press('Home');
+    assert.equal(await cell(longStart).getAttribute('aria-selected'), 'true');
+    await calendar.press('ArrowRight');
+    assert.equal(await cell(longStart + 7).getAttribute('aria-selected'), 'true');
+    await calendar.press('ArrowDown');
+    assert.equal(await cell(longStart + 8).getAttribute('aria-selected'), 'true');
+    await calendar.press('End');
+    assert.equal(await cell(latest).getAttribute('aria-selected'), 'true');
+    assert.ok((await calendar.getByRole('gridcell').count()) < 700);
+    await page.evaluate(() => window.qaCalendar(0));
+    await page.getByText('Daily commit activity · No commits yet', { exact: true }).waitFor();
+    await resizeCalendar(365);
+    // Restore initial repository disclosure state for the existing repository tests.
+    await page.getByRole('button', { name: 'control-plane', exact: true }).click();
     await page.getByRole('button', { name: 'Search repositories' }).click();
     await page.getByRole('searchbox').fill('web-client');
     assert.equal(await page.locator('.repo-row').count(), 1);
@@ -346,6 +462,10 @@ async function standalone() {
     await page.getByRole('button', { name: 'Change 0', exact: true }).focus();
     await page.keyboard.press('ArrowDown');
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Change 1');
+    await page.keyboard.press('End');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Change 199');
+    await page.keyboard.press('Home');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Change 0');
     await page.evaluate(() => window.qaDelayDetail());
     await page.getByRole('button', { name: 'Change 0', exact: true }).click();
     await page.getByRole('button', { name: 'Change 1', exact: true }).click();

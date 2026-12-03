@@ -3,6 +3,7 @@ import type { Commit, Query } from '../src/history';
 import type { CommitDetail, MergedCommit } from '../src/commit-detail';
 import { context, sameContext, send, type Model, type Act, type T } from './model';
 import { BranchList } from './repository-controls';
+import { Activity } from './activity';
 import { graphLayout, type GraphRow } from './graph';
 import { Dialog, Icon, IconButton, Menu, Section } from './controls';
 
@@ -349,6 +350,8 @@ export function Graph({ m, t, act, repoName }: { m: Model; t: T; act: Act; repoN
     [scroll, setScroll] = useState(0),
     [height, setHeight] = useState(360);
   const viewport = useRef<HTMLDivElement>(null);
+  const activityBox = useRef<HTMLDivElement>(null);
+  const [activityHeight, setActivityHeight] = useState(0);
   const relativeTime = useMemo(
     () => new Intl.RelativeTimeFormat(m.language, { numeric: 'auto' }),
     [m.language],
@@ -357,13 +360,20 @@ export function Graph({ m, t, act, repoName }: { m: Model; t: T; act: Act; repoN
   const filtered = Object.keys(query).length > 0;
   const graph = useMemo(() => graphLayout(page.rows, page.more, filtered), [page.rows, page.more, filtered]);
   const laneCount = useMemo(() => graph.reduce((max, row) => Math.max(max, row.count), 1), [graph]);
-  const start = Math.max(0, Math.min(page.rows.length - 1, Math.floor(scroll / rowHeight) - 3));
+  const start = Math.max(
+    0,
+    Math.min(page.rows.length - 1, Math.floor((scroll - activityHeight) / rowHeight) - 3),
+  );
   const end = Math.min(page.rows.length, start + Math.ceil(height / rowHeight) + 7);
   useEffect(() => {
     const el = viewport.current;
     if (!el) return;
-    const resize = new ResizeObserver(() => setHeight(el.clientHeight));
+    const resize = new ResizeObserver(() => {
+      setHeight(el.clientHeight);
+      setActivityHeight(activityBox.current?.offsetHeight ?? 0);
+    });
     resize.observe(el);
+    if (activityBox.current) resize.observe(activityBox.current);
     return () => resize.disconnect();
   }, []);
   useEffect(() => {
@@ -386,8 +396,9 @@ export function Graph({ m, t, act, repoName }: { m: Model; t: T; act: Act; repoN
   const focusRow = (i: number) => {
     if (i < 0 || i >= page.rows.length || !viewport.current) return;
     const el = viewport.current;
-    if (i * rowHeight < el.scrollTop || (i + 1) * rowHeight > el.scrollTop + el.clientHeight) {
-      el.scrollTop = Math.max(0, i * rowHeight - Math.floor(el.clientHeight / 2));
+    const top = activityHeight + i * rowHeight;
+    if (top < el.scrollTop || top + rowHeight > el.scrollTop + el.clientHeight) {
+      el.scrollTop = Math.max(0, top - Math.floor(el.clientHeight / 2));
       setScroll(el.scrollTop);
     }
     requestAnimationFrame(() => el.querySelector<HTMLButtonElement>('[data-row="' + i + '"]')?.focus());
@@ -462,6 +473,9 @@ export function Graph({ m, t, act, repoName }: { m: Model; t: T; act: Act; repoN
         aria-label={t('graph')}
         onScroll={(e) => setScroll(e.currentTarget.scrollTop)}
       >
+        <div ref={activityBox}>
+          <Activity m={m} t={t} shallow={repo?.shallow ?? false} />
+        </div>
         {!page.rows.length && (
           <p className="empty" role="status">
             {page.error || t(page.loading && m.repo ? 'loading' : m.repo ? 'nothing' : 'noRepos')}

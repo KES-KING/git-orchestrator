@@ -6,7 +6,7 @@
 
 Git Orchestrator, birden fazla Git deposuyla çalışanlar için bir VS Code eklentisidir. Aynı pencerede API ve web projelerini açtığınızda hangi depoda değişiklik olduğunu, hangi branch’in gönderilmeyi beklediğini ve Git’in hangi makinede çalıştığını görebilirsiniz. Bir dosyanın yalnız seçtiğiniz satırlarını commit’e alabilir, iki branch’i karşılaştırabilir ve toplu bir push’ın sonucunu her hedef için ayrı izleyebilirsiniz.
 
-**0.11.0 önizleme** · VS Code 1.96+ · Git 2.43+ · Türkçe ve İngilizce arayüz
+**0.12.0 önizleme** · VS Code 1.96+ · Git 2.43+ · Türkçe ve İngilizce arayüz
 
 [Kurulum](#kurulum) · [İlk commit](#seçili-satırlarla-ilk-commit) · [Commit grafiği](#commit-grafiğini-okuma) · [Git iş akışları](#git-iş-akışları) · [Doğrulama](#doğrulama) · [English](#english)
 
@@ -44,6 +44,10 @@ Bir Git klasörünü açın ve Activity Bar’daki **Git Orchestrator** simgesin
 Dosya satırları VS Code’da seçtiğiniz **File Icon Theme** temasını kullanır. Örneğin Seti, TypeScript ve JSON dosyalarını kendi simgeleriyle gösterir. Tema değişince açık liste güncellenir. Dosya adının karşısındaki Git durum harfi, simgeden bağımsız olarak ekleme, düzenleme veya silmeyi belirtir. [VS Code dosya ikonu temaları](https://code.visualstudio.com/api/extension-guides/file-icon-theme)
 
 ## Commit grafiğini okuma
+
+Grafiğin üstündeki **günlük commit takvimi**, seçili depodaki ilk commit’ten son commit’e kadar uzanır. Bir günlük geçmiş tek kare, en fazla yedi günlük geçmiş tek sıra olarak görünür. Daha uzun projelerde her sütun bir haftadır. Boş kareler o gün hiç commit atılmadığını gösterir. Bir karenin üzerine gelerek, tıklayarak veya klavyeyle gezinerek tam tarihi ve sayıyı okuyabilirsiniz.
+
+![Örnek bir deponun ilk ve son commit tarihleri arasında günlere göre commit sayısı](docs/images/commit-calendar.png)
 
 Grafik yerel dalları, uzak takip dallarını, etiketleri ve HEAD’i gösterir. Her satırda commit mesajı, yazar, zaman ve kısa SHA vardır. Bir commit seçtiğinizde grafiğin altında tam mesaj, kopyalanabilir SHA, yazar ve kaydeden kişinin zaman damgaları, ebeveynler ve değişen dosyalar açılır. Dosya seçimi yerleşik fark editörünü açar.
 
@@ -89,13 +93,15 @@ Otomatik fetch varsayılan olarak kapalıdır. İç içe depoların kaç klasör
 
 ## Doğrulama
 
-0.11.0 önizlemesinde **51 otomatik test** geçti. Kurulu eklentide bir daldan diğerine geçildi, geçici bir uzak depoya normal ve lease korumalı push yapıldı ve açık listedeki dosya simgeleri tema değiştirilerek sınandı. Arayüz testleri 320, 375, 760 ve 1000 piksel genişliklerini kapsar. Kurulu VSIX, uzak oturumlar ve sürümler arası yükseltme sonuçları doğrulama kaydında bulunur. [Doğrulama kaydı](docs/verification.md) · [Platform testleri ve indirilebilir VSIX](https://github.com/KES-KING/git-orchestrator/actions/workflows/verify.yml?query=branch%3Amain)
+0.12.0 önizlemesinde **53 otomatik test** geçti. Günlük sayımlar birden çok dalı, merge’leri, etiketleri, farklı saat dilimlerini ve geçmişi sonradan derinleştirilen klonları kapsıyor. Arayüz testleri tek günlük, haftalık, aylık ve çok yıllı geçmişlerde tarih sınırlarını, klavye erişimini ve dar kenar çubuğunu denetliyor. [Doğrulama kaydı](docs/verification.md) · [Platform testleri ve indirilebilir VSIX](https://github.com/KES-KING/git-orchestrator/actions/workflows/verify.yml?query=branch%3Amain)
 
 Kaynaktan çalışırken `npm test` geçici Git depolarında işlevsel testleri, `npm run check` TypeScript denetimini çalıştırır. `npm run package` sonrasında `npm run test:host` ürettiğiniz VSIX’i ayrı bir VS Code profiline kurarak sınar. Geliştirme oturumu için repo klasörünü VS Code’da açıp **F5 → Git Orchestrator** seçin. [Mimari kararlar](docs/decisions.md) · [35 gereksinimin kod ve test karşılıkları](docs/traceability.md) · [Uygulama raporu](Git-Orchestrator-Uygulama-Paketi-v1.0/git-orchestrator-uygulama-paketi/uygulama-raporu.md) · [Sürüm geçmişi](CHANGELOG.md)
 
 ## English
 
 Git Orchestrator is a VS Code extension for working across multiple Git repositories. Pick a repository to see its host, worktree, branch and pending changes. Stage individual lines, trace a change through the commit graph, edit an interactive rebase, or review each remote’s result after a batch push.
+
+The graph includes a daily commit calendar spanning the first through the last authored date in the selected repository. Each reachable commit counts once across branches, tags and HEAD. Hover, tap or use the arrow keys to read an exact daily count. Long histories scroll horizontally.
 
 The Activity Bar opens a single responsive sidebar. Expand a repository to see its GitHub owner, account type, creation and last push, or its locally known commit dates. Switch branches from the graph header while keeping other branches and merges in view. Changes uses the active VS Code file icon theme. Generate an editable commit subject from staged changes, then fetch, pull or push from the toolbar. The overflow menu includes force push with an explicit lease on the reviewed remote commit.
 

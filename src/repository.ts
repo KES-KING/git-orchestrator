@@ -37,6 +37,8 @@ export interface Ref {
 }
 export interface Snapshot {
   id: string;
+  historyId: string;
+  historyTips: string[];
   generation: number;
   at: number;
   repo: Repo;
@@ -203,7 +205,7 @@ export async function operation(repo: Repo) {
 export async function snapshot(g: Git, repo: Repo, generation = 0): Promise<Snapshot> {
   const root = repo.root,
     bare = repo.kind === 'bare';
-  const [status, refData, index, op, config, fetch] = await Promise.all([
+  const [status, refData, index, op, config, fetch, shallowBoundary] = await Promise.all([
     bare
       ? Buffer.alloc(0)
       : g.bytes(root, [
@@ -228,6 +230,10 @@ export async function snapshot(g: Git, repo: Repo, generation = 0): Promise<Snap
       '^(branch\\.|remote\\.|push\\.|url\\.|user\\.|commit\\.|core\\.hookspath)',
     ]),
     fs.stat(path.join(repo.gitDir, 'FETCH_HEAD')).catch(() => undefined),
+    fs.readFile(path.join(repo.commonDir, 'shallow')).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+      return Buffer.alloc(0);
+    }),
   ]);
   if (config.kind !== 'exit' || (config.code !== 0 && config.code !== 1)) throw new GitError(config);
   const refs: Ref[] = refData
@@ -252,10 +258,19 @@ export async function snapshot(g: Git, repo: Repo, generation = 0): Promise<Snap
   }
   const upstream = headers.get('branch.upstream') ?? null,
     ab = headers.get('branch.ab')?.match(/^\+(\d+) -(\d+)$/);
+  const tips = new Set(refs.filter((r) => /^refs\/(heads|remotes|tags)\//.test(r.name)).map((r) => r.oid));
+  if (oidPattern.test(head)) tips.add(head);
+  const historyTips = [...tips].sort();
+  const replacements = refs
+    .filter((r) => r.name.startsWith('refs/replace/'))
+    .map((r) => r.name + ' ' + r.oid);
+  const historyId = hash(repo.repositoryId, historyTips.join('\n'), replacements.join('\n'), shallowBoundary);
   return {
-    id: hash(repo.id, status, refData, index, op, config.out, head, branch),
+    id: hash(repo.id, status, refData, index, op, config.out, head, branch, shallowBoundary),
+    historyId,
+    historyTips,
     generation,
-    repo,
+    repo: { ...repo, shallow: shallowBoundary.length > 0 },
     at: Date.now(),
     head: oidPattern.test(head) ? head : null,
     branch: branch && branch !== '(detached)' ? branch : null,

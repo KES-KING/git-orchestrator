@@ -1,5 +1,10 @@
 # Değişiklik günlüğü
 
+## 0.12.0 — 3 Aralık 2026
+
+- Commit grafiğine, projenin ilk ve son commit’i arasındaki günlük sayıları gösteren bir takvim eklendi. Kısa geçmiş tek sırada, daha uzun geçmiş haftalık sütunlarda görünür. Fare, dokunma ve klavyeyle gün ayrıntısına erişilebilir.
+- Tüm erişilebilir dallar, etiketler ve HEAD birlikte sayılır. Sığ klon derinleştirildiğinde ve yeni commit geldiğinde tarih aralığı güncellenir.
+
 ## 0.11.0 — 3 Aralık 2026
 
 - Commit grafiğinin başlığından yerel ve uzak dallar arasında geçiş yapılabilir. Diğer dalların commit ve merge bağlantıları grafikte kalır.

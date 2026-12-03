@@ -72,6 +72,8 @@ export interface RunOptions {
   timeout?: number;
   env?: NodeJS.ProcessEnv;
   progress?: (message: string) => void;
+  /** Consume stdout incrementally instead of retaining a copy in RunResult.out. */
+  onStdout?: (chunk: Buffer) => void;
   priority?: number;
 }
 export async function resolveBinary(explicit = '', workspaceRoots: string[] = []) {
@@ -220,7 +222,19 @@ export class Git {
         };
         options.signal?.addEventListener('abort', abort, { once: true });
         if (options.signal?.aborted) abort();
+        let outputError: Error | undefined;
         child.stdout.on('data', (b: Buffer) => {
+          if (options.onStdout) {
+            if (kind === 'exit') {
+              try {
+                options.onStdout(b);
+              } catch (error) {
+                outputError = error instanceof Error ? error : new Error(String(error));
+                stop('cancelled');
+              }
+            }
+            return;
+          }
           size += b.length;
           if (size > (options.limit ?? 8 * 1024 * 1024)) stop('limit');
           else out.push(b);
@@ -268,6 +282,7 @@ export class Git {
         child.stdin.end(options.input);
         child.on('close', (code, signal) => {
           cleanup();
+          if (outputError) return reject(outputError);
           progress(decoder.end() + '\n');
           resolve({
             args,

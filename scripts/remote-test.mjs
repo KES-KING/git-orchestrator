@@ -150,6 +150,26 @@ async function visit(protocol) {
     });
     await frame.getByRole('button', { name: 'workspace', exact: true }).click();
     await frame.getByRole('heading', { name: 'Unstaged changes 1', exact: true }).waitFor();
+    const count = (
+      await docker(
+        'exec',
+        '-w',
+        remotePath,
+        containerId,
+        'git',
+        'rev-list',
+        '--count',
+        '--branches',
+        '--remotes',
+        '--tags',
+        'HEAD',
+      )
+    ).stdout.trim();
+    await frame
+      .locator('.activity-calendar strong')
+      .getByText(count + ' commits', { exact: true })
+      .waitFor();
+    console.log('REMOTE_COMMIT_CALENDAR_MATCHES_GIT ' + protocol);
     await frame.locator('.file-link .themed-file-icon.glyph').first().waitFor();
     await wait(() =>
       frame.evaluate(() =>

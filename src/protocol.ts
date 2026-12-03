@@ -43,6 +43,7 @@ export interface Request {
     | 'draft'
     | 'view'
     | 'history'
+    | 'activity'
     | 'branches'
     | 'repoInfo'
     | 'generateMessage'
@@ -54,6 +55,7 @@ export interface Request {
     | 'editor';
   repo?: string;
   snapshot?: string;
+  historyId?: string;
   generation?: number;
   action?: string;
   selection?: string[];
@@ -92,6 +94,7 @@ const keys: Record<Request['type'], string[]> = {
   repoInfo: ['repo', 'snapshot', 'generation', 'signIn'],
   generateMessage: ['repo', 'snapshot', 'generation'],
   history: ['repo', 'snapshot', 'generation', 'query', 'offset'],
+  activity: ['repo', 'snapshot', 'generation', 'historyId'],
   commitDetail: ['repo', 'snapshot', 'generation', 'ref', 'parent'],
   combined: ['repo', 'snapshot', 'generation', 'ref'],
   merged: ['repo', 'snapshot', 'generation', 'ref', 'offset'],
@@ -113,6 +116,8 @@ export function parseRequest(x: unknown): Request {
   if (Object.keys(m).some((k) => !['id', 'v', 'type', ...keys[m.type as Request['type']]].includes(k)))
     throw new Error('INVALID_REQUEST');
   if (JSON.stringify(m).length > 300000) throw new Error('MESSAGE_LIMIT');
+  if (m.type === 'activity' && (typeof m.historyId !== 'string' || !/^[a-f0-9]{64}$/.test(m.historyId)))
+    throw new Error('INVALID_REQUEST');
   for (const k of ['repo', 'snapshot'])
     if (m[k] !== undefined && (typeof m[k] !== 'string' || !/^([a-f0-9]{64})?$/.test(m[k] as string)))
       throw new Error('INVALID_REQUEST');

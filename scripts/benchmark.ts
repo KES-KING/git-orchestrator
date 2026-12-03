@@ -47,6 +47,15 @@ async function main() {
     assert.equal((await history.page(s)).length, 200);
     const coldMs = performance.now() - cold,
       ms = [];
+    const activityStart = performance.now();
+    const activity = await history.activity(s);
+    const activityMs = performance.now() - activityStart;
+    assert.equal(activity.total, count);
+    assert.equal(
+      activity.days.reduce((sum, [, n]) => sum + n, 0),
+      count,
+    );
+    assert.strictEqual(await history.activity(s), activity);
     for (let i = 0; i < 40; i++) {
       const t = performance.now();
       assert.equal((await history.page(s)).length, 200);
@@ -66,6 +75,7 @@ async function main() {
       repetitions: 40,
       discoveryMs,
       coldPageMs: coldMs,
+      calendarMs: activityMs,
       warmPageP95Ms: p95(ms),
       rssMiB: Math.round(process.memoryUsage.rss() / 2 ** 20),
     };

@@ -16,6 +16,10 @@ Dosya satırları, Dosya Gezgini'nde kullandığınız **Preferences: File Icon 
 
 ## Commit mesajı ve geçmiş
 
+**Günlük commit etkinliği** commit grafiğinin üstündedir. Üst satırda seçili deponun toplam commit sayısını ve ilk–son tarihlerini okuyabilirsiniz. En fazla yedi gün tek sıra, daha uzun geçmiş haftalık sütunlar halinde görünür. Bir karenin üzerine geldiğinizde, dokunduğunuzda veya klavyeyle seçtiğinizde o tarihin tam sayısı gösterilir. Uzun geçmişte yatay kaydırabilirsiniz. Haftalık düzende sağ/sol ok bir hafta, yukarı/aşağı ok bir gün ilerletir. Home ve End ilk ve son güne gider.
+
+Takvimde yerel dallardan, uzak takip dallarından, etiketlerden ve etkin HEAD’den erişilebilen her commit bir kez sayılır. Bir merge commit’i de bir commit olarak sayılır. Gün, Git’teki yazar tarihinin kendi saat dilimine göre belirlenir. Sığ bir klonda görülebilen tarih aralığı işaretlenir ve klon derinleştirilince takvim güncellenir. Commit listesinde yaptığınız arama sırasında takvim depo genelini göstermeye devam eder. [Git tarih biçimleri](https://git-scm.com/docs/pretty-formats)
+
 Commit mesajını **Değişiklikler** bölümündeki kutuya yazın. **Commit** veya **Ctrl+Enter** (macOS’ta **⌘+Enter**) hazırlanan içerik için incelemeyi açar. Commit’in yanındaki ok amend ve commit/push seçeneklerini, **Değişiklikler → … → İşlemler** günlüğü açar.
 
 En az bir dosya hazırladığınızda kutudaki ışıltı simgesi etkinleşir. **Commit mesajı üret** yalnızca Git index'ine eklenen farkı okur. Aynı dosyadaki hazırlanmamış satırlar model girdisinin dışında kalır. VS Code'da kullanılabilir Copilot modeli varsa önceliklidir. Diğer durumlarda erişilebilir bir model veya dosya adlarıyla işlem türlerini özetleyen yerel öneri kullanılır. Mesajı göndermeden önce düzenleyebilirsiniz. Öneri hazırlanırken yazmaya başlarsanız yazdığınız metin korunur.

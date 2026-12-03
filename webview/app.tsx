@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { translator } from '../src/strings';
 import { context, date, send, type Model, type Edit, type Act, type T } from './model';
@@ -243,7 +243,8 @@ function App() {
   useEffect(() => {
     document.documentElement.lang = m?.language ?? 'en';
   }, [m?.language]);
-  const t = translator(m?.language ?? navigator.language);
+  const language = m?.language ?? navigator.language;
+  const t = useMemo(() => translator(language), [language]);
   const heading = <h1 className="sr-only">Git Orchestrator</h1>;
   if (!m || !m.trusted)
     return (

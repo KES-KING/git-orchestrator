@@ -20,11 +20,67 @@ export interface Query {
   path?: string;
   offset?: number;
 }
+export interface CommitActivity {
+  /** Sorted UTC day numbers preserve the author's recorded calendar date across time zones. */
+  days: [number, number][];
+  total: number;
+}
 export class History {
   private pages = new Map<string, Commit[]>();
+  private activityCache = new Map<string, CommitActivity>();
   constructor(private g: Git) {}
   clear() {
     this.pages.clear();
+    this.activityCache.clear();
+  }
+  async activity(s: Snapshot, signal?: AbortSignal): Promise<CommitActivity> {
+    signal?.throwIfAborted();
+    const cached = this.activityCache.get(s.historyId);
+    if (cached) return cached;
+    const counts = new Map<string, number>();
+    let total = 0,
+      carry = '';
+    const count = (date: string) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('HISTORY_FORMAT');
+      counts.set(date, (counts.get(date) ?? 0) + 1);
+      total++;
+    };
+    if (s.historyTips.length) {
+      // Git walks the union of these exact tips once, including merges and detached HEAD.
+      await this.g.bytes(
+        s.repo.root,
+        [
+          'log',
+          '--stdin',
+          '--no-patch',
+          '--no-notes',
+          '--no-show-signature',
+          '--no-decorate',
+          '--no-color',
+          '--format=%as',
+          '--',
+        ],
+        {
+          input: s.historyTips.join('\n') + '\n',
+          signal,
+          priority: 0,
+          onStdout(chunk) {
+            const lines = (carry + chunk.toString('ascii')).split(/\r?\n/);
+            carry = lines.pop()!;
+            for (const line of lines) count(line);
+          },
+        },
+      );
+      if (carry) count(carry);
+    }
+    const days: [number, number][] = [...counts]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, n]) => [Date.parse(date + 'T00:00:00Z') / 86400000, n]);
+    if (days.some(([day]) => !Number.isInteger(day))) throw new Error('HISTORY_FORMAT');
+    const result = { days, total };
+    this.activityCache.set(s.historyId, result);
+    if (this.activityCache.size > 16) this.activityCache.delete(this.activityCache.keys().next().value!);
+    return result;
   }
   async page(s: Snapshot, q: Query = {}, signal?: AbortSignal) {
     const offset = q.offset ?? 0;

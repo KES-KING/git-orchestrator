@@ -23,6 +23,7 @@ const expected = new Set([
     'readme.md',
     'docs/user-guide.md',
     'docs/images/sidebar-narrow.png',
+    'docs/images/commit-calendar.png',
     'media/activity.svg',
     'media/icon.png',
     'dist/extension.cjs',
@@ -78,7 +79,7 @@ const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd
 const inputs = git('ls-files', '--cached', '--others', '--exclude-standard', '-z')
   .split('\0')
   .filter((f) =>
-    /^(src\/|webview\/|media\/|scripts\/build\.mjs$|package(?:-lock|\.nls(?:\.tr)?)?\.json$|README\.md$|CHANGELOG\.md$|LICENSE$|THIRD_PARTY_NOTICES\.md$|docs\/(?:user-guide\.md|images\/sidebar-narrow\.png)$|\.vscodeignore$)/.test(
+    /^(src\/|webview\/|media\/|scripts\/build\.mjs$|package(?:-lock|\.nls(?:\.tr)?)?\.json$|README\.md$|CHANGELOG\.md$|LICENSE$|THIRD_PARTY_NOTICES\.md$|docs\/(?:user-guide\.md|images\/(?:sidebar-narrow|commit-calendar)\.png)$|\.vscodeignore$)/.test(
       f,
     ),
   )
