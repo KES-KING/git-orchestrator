@@ -48,6 +48,7 @@ export interface Request {
     | 'act'
     | 'draft'
     | 'view'
+    | 'refreshGraph'
     | 'history'
     | 'activity'
     | 'branches'
@@ -87,6 +88,7 @@ const keys: Record<Request['type'], string[]> = {
   ready: [],
   select: ['repo'],
   view: ['repo', 'snapshot', 'generation', 'text'],
+  refreshGraph: ['repo', 'snapshot', 'generation'],
   act: [
     'quick',
     'repo',

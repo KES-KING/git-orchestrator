@@ -3,7 +3,7 @@
   "displayName": "Git Orchestrator",
   "description": "%description%",
   "publisher": "local-preview",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "license": "GPL-3.0-only",
   "repository": {
     "type": "git",

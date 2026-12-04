@@ -205,6 +205,46 @@ async function changeListWorkflow(page, frame, options) {
     tracked = path.join(root, 'readme.txt');
   const git = async (...args) =>
     (await promisify(execFile)('git', args, { cwd: root, env: options.env })).stdout.trim();
+  const hooks = path.join(await git('rev-parse', '--absolute-git-dir'), 'hooks');
+  const checkProgress = async (hook, button, label, animation, result) => {
+    const target = path.join(hooks, hook);
+    await fs.writeFile(
+      target,
+      [
+        '#!/bin/sh',
+        ': > "$0.started"',
+        'i=0',
+        'while [ ! -f "$0.release" ] && [ "$i" -lt 400 ]; do sleep 0.1; i=$((i+1)); done',
+        '[ -f "$0.release" ] || exit 1',
+        'exit "$(cat "$0.release")"',
+        '',
+      ].join('\n'),
+      { mode: 0o755, flag: 'wx' },
+    );
+    try {
+      await button.click();
+      await until(() => fs.stat(target + '.started'));
+      const working = frame.locator('.commit-split').getByRole('button', { name: label, exact: true });
+      assert.equal(await working.getAttribute('aria-busy'), 'true');
+      assert.ok(await working.isDisabled());
+      assert.equal(
+        await working.locator('.codicon').evaluate((icon) => getComputedStyle(icon).animationName),
+        animation,
+      );
+      if (process.env.GO_QA_DIR && result === 0)
+        await page
+          .locator('.part.sidebar')
+          .screenshot({ path: path.join(process.env.GO_QA_DIR, hook + '-progress.png') });
+      await fs.writeFile(target + '.release', String(result));
+      await working.waitFor({ state: 'detached' });
+      await idle(frame);
+    } finally {
+      await fs.writeFile(target + '.release', '1', { flag: 'wx' }).catch(() => {});
+      await Promise.all(
+        ['', '.started', '.release'].map((suffix) => fs.rm(target + suffix, { force: true })),
+      );
+    }
+  };
   const working = frame.getByRole('region', { name: 'Unstaged changes', exact: true }),
     staged = frame.getByRole('region', { name: 'Staged changes', exact: true });
   const row = (group, name) =>
@@ -260,7 +300,7 @@ async function changeListWorkflow(page, frame, options) {
   const message = frame.getByRole('textbox', { name: 'Commit message' });
   const commit = frame.locator('.commit-split').getByRole('button', { name: 'Commit', exact: true });
   await message.fill('Partial delivery');
-  await commit.click();
+  await checkProgress('pre-commit', commit, 'Committing…', 'action-spin', 0);
   await until(async () => (await git('log', '-1', '--format=%s')) === 'Partial delivery');
   await until(async () => (await message.inputValue()) === '');
   await idle(frame);
@@ -278,7 +318,9 @@ async function changeListWorkflow(page, frame, options) {
     await page
       .locator('.part.sidebar')
       .screenshot({ path: path.join(process.env.GO_QA_DIR, 'changes-push-count.png') });
-  await push.click();
+  await checkProgress('pre-push', push, 'Pushing…', 'transfer-arrow', 1);
+  assert.equal(await git('rev-list', '--count', '@{u}..HEAD'), '2');
+  await checkProgress('pre-push', push, 'Pushing…', 'transfer-arrow', 0);
   await commit.waitFor();
   assert.equal(await git('rev-list', '--count', '@{u}..HEAD'), '0');
   const server = await promisify(execFile)('git', ['rev-parse', 'main'], {
@@ -288,6 +330,7 @@ async function changeListWorkflow(page, frame, options) {
   assert.equal(server.stdout.trim(), await git('rev-parse', 'HEAD'));
   assert.equal(await page.getByRole('button', { name: /Execute reviewed plan/i }).count(), 0);
   console.log('INSTALLED_CTRL_SHIFT_STAGE_ALL_PARTIAL_COMMIT_PUSH_TWO_OK');
+  console.log('INSTALLED_COMMIT_PUSH_PROGRESS_FAILURE_AND_RETRY_OK');
 }
 async function toolbarWorkflow(page, frame, options, git) {
   const selected = (name) => frame.getByRole('button', { name: 'Switch branch · ' + name, exact: true });
@@ -318,9 +361,28 @@ async function toolbarWorkflow(page, frame, options, git) {
   await input.press('Enter');
   await selected('test').waitFor();
   assert.equal((await git('branch', '--show-current')).stdout.trim(), 'test');
+  await frame.getByRole('button', { name: 'Filter history' }).click();
+  const graphFilter = frame.getByRole('dialog', { name: 'Filter history' });
+  await graphFilter.getByRole('textbox', { name: 'Message', exact: true }).fill('Only on test');
+  await graphFilter.getByRole('button', { name: 'Apply filters' }).click();
+  const draft = frame.getByRole('textbox', { name: 'Commit message', exact: true });
+  await draft.fill('Keep my draft while refreshing');
   await git('commit', '--allow-empty', '-m', 'Only on test');
   const testTip = (await git('rev-parse', 'HEAD')).stdout.trim();
+  const refresh = frame.getByRole('button', { name: 'Refresh commit graph', exact: true });
+  await refresh.press('Enter');
   await subject('Only on test').waitFor();
+  await refresh.waitFor();
+  assert.equal(await draft.inputValue(), 'Keep my draft while refreshing');
+  assert.equal(await frame.locator('.commit-row').count(), 1);
+  const total = (await git('rev-list', '--count', 'HEAD')).stdout.trim();
+  await frame
+    .locator('.activity-calendar strong')
+    .getByText(total + ' commits', { exact: true })
+    .waitFor();
+  await frame.getByRole('button', { name: 'Clear filters · Only on test' }).click();
+  await draft.fill('');
+  console.log('INSTALLED_SCOPED_GRAPH_REFRESH_PRESERVES_FILTER_AND_DRAFT_OK');
   if (process.env.GO_QA_DIR)
     await page
       .locator('.part.sidebar')

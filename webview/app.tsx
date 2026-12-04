@@ -176,6 +176,7 @@ function Editor({ edit, t }: { edit: Edit; t: T }) {
     </dialog>
   );
 }
+type PendingAction = { id: string; repo: string; action: string };
 function App() {
   const [graphFocus, setGraphFocus] = useState<GraphFocus>();
   const [m, setM] = useState<Model>(),
@@ -186,9 +187,13 @@ function App() {
     [scope, setScope] = useState('all'),
     [jobs, setJobs] = useState(false),
     [expandedRepo, setExpandedRepo] = useState('');
-  const current = useRef<Model | undefined>(undefined),
-    [pending, setPending] = useState(''),
-    request = useRef('');
+  const current = useRef<Model | undefined>(undefined);
+  const requests = useRef<PendingAction[]>([]);
+  const [pending, setPending] = useState(requests.current);
+  const updatePending = (next: PendingAction[]) => {
+    requests.current = next;
+    setPending(next);
+  };
   useEffect(() => {
     let last = Date.now(),
       lost = false;
@@ -214,6 +219,7 @@ function App() {
       if (lost) {
         lost = false;
         setOffline(false);
+        updatePending([]);
         const model = current.current;
         if (model?.trusted) send('act', { ...context(model), action: 'refresh' });
         else send('ready');
@@ -231,14 +237,15 @@ function App() {
         if (a.repo !== prev?.repo || a.session !== prev?.session) {
           setError('');
           setJobs(false);
-          setPending('');
+          if (a.session !== prev?.session) updatePending([]);
         }
         current.current = a;
         setM(a);
       } else if (a.type === 'error') {
-        setError(a.message);
-        setPending('');
-      } else if (a.type === 'done' && a.requestId === request.current) setPending('');
+        if (!a.repo || a.repo === current.current?.repo) setError(a.message);
+      } else if (a.type === 'done' && requests.current.some((r) => r.id === a.requestId)) {
+        updatePending(requests.current.filter((r) => r.id !== a.requestId));
+      }
     };
     window.addEventListener('message', receive);
     document.addEventListener('visibilitychange', visibility);
@@ -265,10 +272,20 @@ function App() {
       </main>
     );
   const r = m.repos.find((v) => v.id === m.repo);
+  const localPending = pending.filter((p) => p.repo === m.repo);
+  const activeActions = new Set([
+    ...localPending.map((p) => p.action),
+    ...m.jobs.filter((job) => job.repo === m.repo && !job.finished).map((job) => job.action),
+  ]);
   const act: Act = (action, extra = {}) => {
+    if (
+      ['commit', 'amend', 'commitPush', 'push', 'lease', 'fetch', 'pull', 'stageAll'].includes(action) &&
+      requests.current.some((p) => p.repo === m.repo && p.action === action)
+    )
+      return;
     setError('');
-    setPending(t(action));
-    request.current = send('act', { ...context(m), action, ...extra });
+    const id = send('act', { ...context(m), action, ...extra });
+    updatePending([...requests.current, { id, repo: m.repo, action }]);
   };
   const select = (id: string) => {
     if (id !== m.repo) setGraphFocus(undefined);
@@ -328,7 +345,7 @@ function App() {
         </div>
       )}
       <span className="sr-only" role="status">
-        {pending}
+        {localPending.length ? t(localPending[localPending.length - 1].action) : ''}
       </span>
       <div className="workspace" inert={offline}>
         <Section
@@ -411,7 +428,7 @@ function App() {
                       title={desc}
                       onClick={() => select(repo.id)}
                     >
-                      <Icon name={expanded ? 'chevron-down' : 'chevron-right'} />
+                      <Icon name="chevron-right" />
                       <Icon name={repo.pin ? 'pinned' : 'repo'} />
                       <span className="repo-copy">
                         <strong>{repo.name}</strong>
@@ -501,14 +518,14 @@ function App() {
         </Section>
         <Graph
           key={JSON.stringify([m.session, m.repo, r?.branch, r?.kind])}
-          {...{ m, t, act }}
+          {...{ m, t, act, offline }}
           repoName={r?.name}
           focus={graphFocus?.repo === m.repo && graphFocus.branch === r?.branch ? graphFocus : undefined}
         />
         <Changes
           key={'c' + m.session + m.repo}
           {...{ m, r, t, act }}
-          busy={!!pending}
+          activeActions={activeActions}
           showJobs={() => setJobs(true)}
         />
       </div>

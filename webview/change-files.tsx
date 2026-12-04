@@ -19,6 +19,7 @@ export function FileGroup({
   select,
   t,
   act,
+  stagingAll,
 }: {
   label: string;
   group: ChangeGroup;
@@ -28,6 +29,7 @@ export function FileGroup({
   select: (ids: Set<string>, anchor: string) => void;
   t: T;
   act: Act;
+  stagingAll: boolean;
 }) {
   const [expanded, setExpanded] = useState(true);
   const staged = group === 'staged',
@@ -78,7 +80,7 @@ export function FileGroup({
       <div className="file-group-header">
         <h3>
           <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            <Icon name={expanded ? 'chevron-down' : 'chevron-right'} />
+            <Icon name="chevron-right" />
             {label} <small>{total}</small>
           </button>
         </h3>
@@ -94,7 +96,12 @@ export function FileGroup({
           </button>
         )}
         {group === 'unstaged' && (
-          <IconButton name="add" label={t('stageAll')} onClick={() => act('stageAll')} />
+          <IconButton
+            name={stagingAll ? 'loading' : 'add'}
+            label={t('stageAll')}
+            busyLabel={stagingAll ? t('stagingAll') : undefined}
+            onClick={() => act('stageAll')}
+          />
         )}
       </div>
       {expanded &&

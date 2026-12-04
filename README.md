@@ -6,7 +6,7 @@
 
 Git Orchestrator, birden fazla Git deposuyla çalışanlar için bir VS Code eklentisidir. Aynı pencerede API ve web projelerini açtığınızda hangi depoda değişiklik olduğunu, hangi branch’in gönderilmeyi beklediğini ve Git’in hangi makinede çalıştığını görebilirsiniz. Bir dosyanın yalnız seçtiğiniz satırlarını commit’e alabilir, iki branch’i karşılaştırabilir ve toplu bir push’ın sonucunu her hedef için ayrı izleyebilirsiniz.
 
-**0.15.0** · [GitHub sürümü](https://github.com/KES-KING/git-orchestrator/releases/latest) · VS Code 1.96+ · Git 2.43+ · Türkçe ve İngilizce arayüz
+**0.16.0** · [GitHub sürümü](https://github.com/KES-KING/git-orchestrator/releases/latest) · VS Code 1.96+ · Git 2.43+ · Türkçe ve İngilizce arayüz
 
 [Kurulum](#kurulum) · [İlk commit](#seçili-satırlarla-ilk-commit) · [Commit grafiği](#commit-grafiğini-okuma) · [Git iş akışları](#git-iş-akışları) · [Doğrulama](#doğrulama) · [English](#english)
 
@@ -47,6 +47,8 @@ Bir depoyu seçip **Depolar → … → Depoyu listeden kaldır** komutunu kulla
 
 İzlenen bir dosyayı yanlışlıkla sildiğinizde **D** işaretli satırdaki geri alma simgesini seçin. **Silinen dosyayı geri getir**, hazırlama alanındaki içeriği geri yazar. Silme işlemini de hazırladıysanız dosyayı son commit’ten geri getirir.
 
+Push sürerken ana düğmede yukarı hareket eden ok ve **Gönderiliyor…** metni görünür. Hareketi azaltmak için VS Code’un **Workbench: Reduce Motion** ayarını etkinleştirebilirsiniz.
+
 Dosya satırları VS Code’da seçtiğiniz **File Icon Theme** temasını kullanır. Örneğin Seti, TypeScript ve JSON dosyalarını kendi simgeleriyle gösterir. Tema değişince açık liste güncellenir. Dosya adının karşısındaki Git durum harfi, simgeden bağımsız olarak ekleme, düzenleme veya silmeyi belirtir. [VS Code dosya ikonu temaları](https://code.visualstudio.com/api/extension-guides/file-icon-theme)
 
 ## Commit grafiğini okuma
@@ -58,6 +60,8 @@ Bir güne tıklayın veya odaktaki karede **Enter** tuşuna basın. Alttaki comm
 ![Örnek bir deponun ilk ve son commit tarihleri arasında günlere göre commit sayısı](docs/images/commit-calendar.png)
 
 Grafik seçili dalın ortak atalarını, merge’lerini ve o dala birleşmiş commit’leri gösterir. İlgili dal ve etiket adları işaret ettikleri commit’in yanında görünür. Her satırda commit mesajı, yazar, zaman ve kısa SHA vardır. Bir commit seçtiğinizde grafiğin altında tam mesaj, kopyalanabilir SHA, yazar ve kaydeden kişinin zaman damgaları, ebeveynler ve değişen dosyalar açılır. Dosya seçimi yerleşik fark editörünü açar.
+
+Dal seçicisinin hemen solundaki **Commit grafiğini yenile** düğmesi, terminalde yapılan bir commit sonrasında seçili deponun yerel geçmişini ve takvimini yeniden okur. Grafikteki filtre ve commit taslağı korunur. Uzak depodaki yeni commit’leri almak için **Getir (Fetch)** düğmesini kullanın.
 
 Grafik başlığındaki etkin dal adına tıklayın. Aşağı açılan listeden geçmek istediğiniz dalı seçin. Uzak dalı seçerseniz, eklenti onu izleyen yerel dala geçer veya yeni bir takip dalı oluşturur. Örneğin `test` dalındaki bir commit henüz `main` ile birleşmediyse yalnızca `test` seçildiğinde görünür. **Grafik işlemleri → Tüm dalları göster** ile deponun tamamını inceleyebilirsiniz.
 
@@ -121,7 +125,7 @@ Git Orchestrator is a VS Code extension for working across multiple Git reposito
 
 The graph includes a daily commit calendar spanning the first through the last authored date on the selected branch. Shared ancestors and merged commits each count once. Choose **Graph actions → Show all branches** for the repository-wide calendar and graph. Hover, tap or use the arrow keys to read an exact daily count. Long histories scroll horizontally.
 
-The Activity Bar opens a single responsive sidebar. Expand a repository to see its GitHub owner, account type, creation and last push, or its locally known commit dates. Switch branches from the graph header to see that branch’s history. Create and check out a local branch from the same list, or use a local branch’s trash icon to confirm deletion. Unmerged work gets a recovery ref. Remove a selected repository via **Repository actions → Remove repository from list** and use **Add repository** to show it again. Changes uses the active VS Code file icon theme. Generate an editable commit subject from staged changes, then fetch, pull or push from the toolbar. The overflow menu includes force push with an explicit lease on the observed remote commit.
+The Activity Bar opens a single responsive sidebar. Expand a repository to see its GitHub owner, account type, creation and last push, or its locally known commit dates. Refresh the selected repository’s local graph and calendar with the arrow beside the branch picker. Switch branches from the graph header to see that branch’s history. Create and check out a local branch from the same list, or use a local branch’s trash icon to confirm deletion. Unmerged work gets a recovery ref. Remove a selected repository via **Repository actions → Remove repository from list** and use **Add repository** to show it again. Changes uses the active VS Code file icon theme. Generate an editable commit subject from staged changes, then fetch, pull or push from the toolbar. Commit and push show their progress on the button. The interface respects reduced motion in VS Code and the operating system. The overflow menu includes force push with an explicit lease on the observed remote commit.
 
 Stage all files from the Changes group header, select individual files with Ctrl/Cmd-click, or select a range with Shift-click. Restore a deleted file from its row. Commit acts immediately. Once every change has been committed, **Push (N)** shows how many commits are ready for the selected destination.
 

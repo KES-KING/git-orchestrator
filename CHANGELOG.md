@@ -1,5 +1,11 @@
 # Değişiklik günlüğü
 
+## 0.16.0 — 4 Aralık 2026
+
+- Dal seçicisinin solundaki **Commit grafiğini yenile** düğmesi seçili deponun yerel geçmişini ve günlük takvimini yeniden okur. Açık dal, filtre ve commit mesajı taslağı korunur.
+- Commit hazırlanırken düğmede **Commit oluşturuluyor…**, push sırasında **Gönderiliyor…** görünür. Fetch, pull ve tüm dosyaları hazırlama işlemleri de kendi düğmelerinden izlenebilir.
+- Dosya ve depo satırları, menüler ve açılır bölümler kısa geçişler kullanır. VS Code veya işletim sisteminde azaltılmış hareket etkinse durum metinleri ve sabit simgeler görünür.
+
 ## 0.15.0 — 3 Aralık 2026
 
 - Commit grafiği, günlük takvim ve seçilen günün commit listesi açık dalın geçmişini gösterir. Ortak atalar ve merge’ler korunur. Bütün depoyu incelemek için **Grafik işlemleri → Tüm dalları göster** kullanılabilir.

@@ -3,9 +3,35 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 export function Icon({ name }: { name: string }) {
   return <span className={'codicon codicon-' + name} aria-hidden="true" />;
 }
-export function IconButton({ name, label, onClick }: { name: string; label: string; onClick: () => void }) {
+export function IconButton({
+  name,
+  label,
+  busyLabel,
+  motion = 'spin',
+  disabled = false,
+  onClick,
+}: {
+  name: string;
+  label: string;
+  busyLabel?: string;
+  motion?: 'spin' | 'send' | 'receive';
+  disabled?: boolean;
+  onClick: () => void;
+}) {
   return (
-    <button className="icon-button" type="button" title={label} aria-label={label} onClick={onClick}>
+    <button
+      className="icon-button"
+      type="button"
+      title={busyLabel || label}
+      aria-label={busyLabel || label}
+      disabled={disabled && !busyLabel}
+      aria-disabled={busyLabel ? true : undefined}
+      aria-busy={busyLabel ? true : undefined}
+      data-motion={busyLabel ? motion : undefined}
+      onClick={() => {
+        if (!busyLabel) onClick();
+      }}
+    >
       <Icon name={name} />
     </button>
   );
@@ -35,7 +61,7 @@ export function Section({
       <header className="pane-header">
         <h2>
           <button aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
-            <Icon name={expanded ? 'chevron-down' : 'chevron-right'} />
+            <Icon name="chevron-right" />
             {label}
             {hint && <small aria-hidden="true">{hint}</small>}
           </button>
@@ -54,11 +80,13 @@ export function Menu({
   items,
   icon = 'ellipsis',
   contextual = false,
+  disabled = false,
 }: {
   label: string;
   items: MenuItem[];
   icon?: string;
   contextual?: boolean;
+  disabled?: boolean;
 }) {
   const trigger = useRef<HTMLButtonElement>(null),
     menu = useRef<HTMLDivElement>(null);
@@ -108,6 +136,7 @@ export function Menu({
       <button
         type="button"
         ref={trigger}
+        disabled={disabled}
         className="icon-button menu-trigger"
         title={label}
         aria-label={label}

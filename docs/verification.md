@@ -1,5 +1,13 @@
 # Git Orchestrator doğrulama ve kabul kaydı
 
+## 0.16.0 grafik yenileme ve işlem göstergeleri
+
+| Kullanıcı işlemi | Doğrulama |
+| --- | --- |
+| Grafiği yenileme | Terminalde oluşturulan commit, düğmeyi klavyeyle etkinleştirince seçili dalın filtreli listesinde göründü. Günlük takvimin toplamı Git ile eşleşti ve taslak korundu. [Kurulu VS Code testi](../scripts/desktop-test.mjs) |
+| Commit ve push | Test deposunun Git kancaları commit ve push’u bekletirken düğmelerin meşgul durumu görüldü. İlk push reddedildiğinde aynı iki commit gönderilmeyi bekliyordu. Tekrar gönderimden sonra uzak uç yerel HEAD ile eşleşti. [Git kancalarıyla arayüz testi](../scripts/desktop-test.mjs) |
+| Azaltılmış hareket | Yenileme hem işletim sisteminin hareket tercihiyle hem de VS Code’un hareketi azaltma ayarıyla denendi. Düğme, takvim yanıtı gelene kadar meşgul kaldı. [Tarayıcı testi](../scripts/ui-test.mjs) |
+
 ## 0.15.0 dal ve depo yönetimi
 
 | Kullanıcı işlemi | Doğrulama |

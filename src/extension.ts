@@ -511,7 +511,7 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
     web.onDidReceiveMessage(
       (x) =>
         void this.handle(x)
-          .catch((e) => this.failure(e))
+          .catch((e) => this.failure(e, x?.id, x?.repo))
           .finally(() => {
             if (x?.type === 'act') void web.postMessage({ type: 'done', requestId: x.id });
           }),
@@ -618,6 +618,15 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       return;
     }
     if (m.repo !== this.selectedId) throw new Error('WRONG_TARGET');
+    if (m.type === 'refreshGraph' && repo) {
+      // A watcher may already be reading a snapshot that predates this click.
+      await this.inFlight.get(repo.id)?.catch(() => {});
+      await this.refresh(repo);
+      if (repo.id !== this.selectedId) return;
+      this.history.clear(repo.repositoryId);
+      await this.view?.webview.postMessage({ type: 'graphRefreshed', repo: repo.id, requestId: m.id });
+      return;
+    }
     if (m.type === 'act' && m.action === 'removeRepo' && repo) {
       await this.removeRepo(repo);
       return;
@@ -754,11 +763,11 @@ class Workbench implements v.WebviewViewProvider, v.Disposable {
       (code === 'ERROR' && e instanceof Error ? ' · ' + redact(display(e.message)).slice(0, 250) : '')
     );
   }
-  failure(e: unknown) {
+  failure(e: unknown, requestId?: string, repo?: string) {
     if (e instanceof Dismissed) return;
     const msg = this.errorText(e);
     void v.window.showErrorMessage(msg);
-    void this.view?.webview.postMessage({ type: 'error', message: msg });
+    void this.view?.webview.postMessage({ type: 'error', message: msg, requestId, repo });
   }
   private async managed(
     s: Snapshot,

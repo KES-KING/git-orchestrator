@@ -286,18 +286,14 @@ function Calendar({
 }
 
 const ActivityChart = memo(Calendar);
-export function Activity({
-  m,
-  t,
-  shallow,
-  scope,
-  reference,
-  label,
-  onDay,
-  appliedDay,
-}: { m: Model; t: T; shallow: boolean; scope: HistoryScope; reference?: string; label: string } & DayFilter) {
+export function useActivity(m: Model, scope: HistoryScope, reference: string | undefined, revision: string) {
   const key = JSON.stringify([m.session, m.repo, m.historyId, scope, reference]);
-  const [result, setResult] = useState<{ key: string; activity?: CommitActivity; error?: string }>();
+  const [result, setResult] = useState<{
+    key: string;
+    revision: string;
+    activity?: CommitActivity;
+    error?: string;
+  }>();
   useEffect(() => {
     if (!m.repo || !m.historyId) return;
     const id = send('activity', {
@@ -308,14 +304,25 @@ export function Activity({
     });
     const receive = ({ data }: MessageEvent) => {
       if (data.requestId !== id || data.repo !== m.repo || data.historyId !== m.historyId) return;
-      if (data.type === 'activity') setResult({ key, activity: data.activity });
-      if (data.type === 'readError') setResult({ key, error: data.message });
+      if (data.type === 'activity') setResult({ key, revision, activity: data.activity });
+      if (data.type === 'readError') setResult({ key, revision, error: data.message });
     };
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [key]);
-  if (!m.repo || !m.historyId) return null;
+  }, [key, revision]);
   const current = result?.key === key ? result : undefined;
+  return { ...current, loading: !!m.historyId && current?.revision !== revision };
+}
+export function Activity({
+  m,
+  t,
+  shallow,
+  current,
+  label,
+  onDay,
+  appliedDay,
+}: { m: Model; t: T; shallow: boolean; current: ReturnType<typeof useActivity>; label: string } & DayFilter) {
+  if (!m.repo || !m.historyId) return null;
   if (!current?.activity?.total)
     return (
       <p className="activity-status" role="status">

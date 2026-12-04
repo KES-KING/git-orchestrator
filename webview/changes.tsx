@@ -11,19 +11,20 @@ export function Changes({
   t,
   act,
   showJobs,
-  busy,
+  activeActions,
 }: {
   m: Model;
   r?: Summary;
   t: T;
   act: Act;
   showJobs: () => void;
-  busy: boolean;
+  activeActions: Set<string>;
 }) {
   const [text, setText] = useState(m.draft),
     [files, setFiles] = useState(m.files),
     [loading, setLoading] = useState(false);
   const [selection, setSelection] = useState<FileSelection>();
+  const [toolbarPush, setToolbarPush] = useState(false);
   useIconFonts(m.iconFonts, m.iconRevision);
   const repaint = useRef(new Set<string>());
   const fileSnapshot = useRef(m.snapshot);
@@ -118,6 +119,17 @@ export function Changes({
   const clean = !!r && !r.count && r.op === 'none' && !!m.snapshot;
   const push = clean && r?.push && r.push.count > 0 ? r.push : undefined;
   const canPushStaged = !!r?.counts[0] && !r.counts.slice(1).some(Boolean) && !r.ahead && r.op === 'none';
+  const busy = activeActions.size > 0;
+  const commitPush = activeActions.has('commitPush');
+  const committing = activeActions.has('commit') || activeActions.has('amend') || commitPush;
+  const pushing = activeActions.has('push') || activeActions.has('lease');
+  useEffect(() => {
+    if (!pushing) setToolbarPush(false);
+  }, [pushing]);
+  const primaryPush = !committing && (pushing ? !toolbarPush : !!push);
+  const fetching = activeActions.has('fetch'),
+    pulling = activeActions.has('pull');
+  const networkBusy = fetching || pulling || pushing || commitPush;
   const canCommit = !!(
     text.trim() &&
     r &&
@@ -142,22 +154,34 @@ export function Changes({
           {r && (
             <div className="transport-actions" role="group" aria-label={t('network')}>
               <IconButton
-                name="cloud-download"
+                name={fetching ? 'arrow-down' : 'cloud-download'}
                 label={t('fetchButton')}
+                disabled={networkBusy}
+                busyLabel={fetching ? t('fetching') : undefined}
+                motion="receive"
                 onClick={() => act('fetch', { quick: true })}
               />
               {r.kind !== 'bare' && (
                 <IconButton
-                  name="repo-pull"
+                  name={pulling ? 'arrow-down' : 'repo-pull'}
                   label={t('pullButton')}
+                  disabled={networkBusy}
+                  busyLabel={pulling ? t('pulling') : undefined}
+                  motion="receive"
                   onClick={() => act('pull', { quick: true })}
                 />
               )}
-              {(r.kind === 'bare' || (clean && !push)) && (
+              {(r.kind === 'bare' || (!primaryPush && (toolbarPush || (clean && !push)))) && (
                 <IconButton
-                  name="repo-push"
+                  name={pushing ? 'arrow-up' : 'repo-push'}
                   label={t('pushButton')}
-                  onClick={() => act('push', { quick: true })}
+                  disabled={networkBusy}
+                  busyLabel={pushing ? t('pushing') : undefined}
+                  motion="send"
+                  onClick={() => {
+                    setToolbarPush(true);
+                    act('push', { quick: true });
+                  }}
                 />
               )}
             </div>
@@ -165,7 +189,7 @@ export function Changes({
           <Menu
             label={t('changesMenu')}
             items={[
-              ...(r && (r.kind === 'bare' || clean)
+              ...(r && !networkBusy && (r.kind === 'bare' || clean)
                 ? [{ label: t('forcePush'), run: () => act('lease', { quick: true }) }]
                 : []),
               ...menu,
@@ -205,9 +229,10 @@ export function Changes({
                 title={t('generateHint')}
                 disabled={!m.snapshot || !r.counts[0] || !!r.counts[3] || generating}
                 aria-busy={generating}
+                data-motion={generating ? 'spin' : undefined}
                 onClick={generate}
               >
-                <Icon name={generating ? 'loading codicon-modifier-spin' : 'sparkle'} />
+                <Icon name={generating ? 'loading' : 'sparkle'} />
               </button>
             </div>
             {(generating || feedback) && (
@@ -216,25 +241,36 @@ export function Changes({
               </small>
             )}
             <div className="commit-split">
-              {push ? (
+              {primaryPush ? (
                 <button
                   className="primary push-primary"
                   disabled={busy}
-                  title={push.remote + '/' + push.branch}
+                  aria-busy={pushing || undefined}
+                  data-motion={pushing ? 'send' : undefined}
+                  title={push && push.remote + '/' + push.branch}
                   onClick={() => act('push', { quick: true })}
                 >
-                  <Icon name="repo-push" />
-                  {t('pushCount').replace('{n}', push.count.toLocaleString(m.language))}
+                  <Icon name={pushing ? 'arrow-up' : 'repo-push'} />
+                  {pushing
+                    ? t('pushing')
+                    : t('pushCount').replace('{n}', push!.count.toLocaleString(m.language))}
                 </button>
               ) : (
                 <>
-                  <button className="primary" disabled={!canCommit || busy} onClick={commit}>
-                    <Icon name="check" />
-                    {t('commitButton')}
+                  <button
+                    className="primary"
+                    disabled={!canCommit || busy}
+                    onClick={commit}
+                    aria-busy={committing || undefined}
+                    data-motion={commitPush ? 'send' : committing ? 'spin' : undefined}
+                  >
+                    <Icon name={commitPush ? 'arrow-up' : committing ? 'loading' : 'check'} />
+                    {t(commitPush ? 'committingAndPushing' : committing ? 'committing' : 'commitButton')}
                   </button>
                   <Menu
                     label={t('commitMenu')}
                     icon="chevron-down"
+                    disabled={busy}
                     items={['amend', ...(canPushStaged ? ['commitPush'] : [])].map((k) => ({
                       label: t(k),
                       run: () => act(k, { text }),
@@ -268,6 +304,7 @@ export function Changes({
                     {...{ t, act, total }}
                     label={t(group.label)}
                     group={group.side}
+                    stagingAll={activeActions.has('stageAll')}
                     files={rows}
                     selection={
                       selection?.group === group.side && selection.snapshot === m.snapshot

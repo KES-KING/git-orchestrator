@@ -30,6 +30,10 @@ Commit mesajını **Değişiklikler** bölümündeki kutuya yazın. **Commit** v
 
 En az bir dosya hazırladığınızda kutudaki ışıltı simgesi etkinleşir. **Commit mesajı üret** yalnızca Git index'ine eklenen farkı okur. Aynı dosyadaki hazırlanmamış satırlar model girdisinin dışında kalır. VS Code'da kullanılabilir Copilot modeli varsa önceliklidir. Diğer durumlarda erişilebilir bir model veya dosya adlarıyla işlem türlerini özetleyen yerel öneri kullanılır. Mesajı göndermeden önce düzenleyebilirsiniz. Öneri hazırlanırken yazmaya başlarsanız yazdığınız metin korunur.
 
+Dal seçicisinin solundaki **Commit grafiğini yenile** düğmesini fareyle, Enter veya Boşluk tuşuyla kullanabilirsiniz. Seçili deponun yerel dalları ve commit’leri yeniden okunur. Geçmiş ve takvim hazır olunca dönen ok durur. Aktif filtre ve commit mesajı taslağı korunur.
+
+Commit ve push düğmesi işlem boyunca durumunu gösterir. Push tamamlanınca gönderilecek commit sayısı güncellenir. Git gönderimi reddederse kalan commit’leri tekrar gönderebilirsiniz. VS Code’da **Workbench: Reduce Motion** ayarı veya işletim sisteminin azaltılmış hareket tercihi etkinse işlem metni sabit simgeyle gösterilir.
+
 Grafik başlığındaki dal adına tıklayıp yerel veya uzak takip dalını seçin. Listeyi ok tuşlarıyla gezebilir, Enter ile seçebilir, Escape ile kapatabilirsiniz. Uzak dalı izleyen bir yerel dal varsa o açılır. Gerekirse Git yeni bir takip dalı oluşturur. Hedefteki dosyalar yerel değişikliklerinizle çakışırsa geçiş durur. Başarılı geçişte HEAD ve değişiklikler yeni çalışma durumuna geçer. Liste ve takvim seçilen dala geçer. Ortak atalar ve bu dala birleştirilmiş commit’ler görünür. **Tüm dalları göster** ile diğer dalların bağımsız commit’lerini de görebilirsiniz.
 
 **Yeni dal oluştur ve geç…** ile bir ad girin. Dal, açık commit’ten başlar ve düzenlemelerinizi taşır. Dalı silmek için başka bir dala geçip listede hedef dalın çöp kutusunu seçin. Onay penceresi yerel dalın adını gösterir. **İptal** işlemi sonlandırır. **Yedekle ve sil** henüz birleşmemiş dalı silmeden önce son commit’i bir kurtarma referansına kaydeder. Başka bir çalışma kopyasında açık olan dallar listede kilit simgesi taşır.

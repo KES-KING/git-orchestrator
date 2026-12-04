@@ -293,6 +293,22 @@ async function standalone() {
           if (held) reply(held);
         };
         let pendingGeneration;
+        const fetches = new Map();
+        window.qaFinishFetch = (repo) => reply({ type: 'done', requestId: fetches.get(repo) });
+        let refreshRequest,
+          refreshCount = 0,
+          historyReads = 0,
+          activityReads = 0;
+        window.qaGraphReads = () => ({ refreshCount, historyReads, activityReads });
+        window.qaFinishRefresh = (fail = false) => {
+          if (!fail) holdActivity = true;
+          reply({
+            type: fail ? 'error' : 'graphRefreshed',
+            requestId: refreshRequest.id,
+            repo: refreshRequest.repo,
+            ...(fail && { message: 'Fixture refresh error' }),
+          });
+        };
         const lastDay = Math.floor(Date.UTC(2026, 11, 3) / 86400000);
         let span = 365,
           holdActivity = false,
@@ -305,6 +321,7 @@ async function standalone() {
           reply({ ...model, revision: ++model.revision });
         };
         window.qaReleaseActivity = () => {
+          holdActivity = false;
           if (delayedActivity) reply(delayedActivity);
         };
         window.qaReleaseGeneration = () => {
@@ -338,7 +355,17 @@ async function standalone() {
               snapshot: m.snapshot,
               generation: m.generation,
             };
+            if (m.type === 'act' && m.action === 'fetch') {
+              fetches.set(m.repo, m.id);
+              return;
+            }
+            if (m.type === 'refreshGraph') {
+              refreshCount++;
+              refreshRequest = m;
+              return;
+            }
             if (m.type === 'activity') {
+              activityReads++;
               const days = [];
               let total = 0;
               for (let i = 0; i < span; i++) {
@@ -438,6 +465,7 @@ async function standalone() {
               return;
             }
             if (m.type === 'history') {
+              historyReads++;
               reply({
                 type: 'history',
                 requestId: m.id,
@@ -484,6 +512,45 @@ async function standalone() {
     await page.getByRole('heading', { name: 'Repositories', exact: true }).waitFor();
     const calendar = page.getByRole('grid', { name: 'Daily commit activity' }),
       figure = page.locator('figure.activity-calendar');
+    await calendar.waitFor();
+    const refresh = page.getByRole('button', { name: 'Refresh commit graph', exact: true });
+    const refreshing = page.getByRole('button', { name: 'Refreshing commit graph…', exact: true });
+    assert.ok(await refresh.evaluate((el) => el.nextElementSibling.matches('.branch-trigger')));
+    const before = await page.evaluate(() => window.qaGraphReads());
+    await refresh.press('Enter');
+    await refreshing.waitFor();
+    await refreshing.press('Enter');
+    const animation = () =>
+      refreshing.locator('.codicon').evaluate((el) => getComputedStyle(el).animationName);
+    assert.equal(await animation(), 'action-spin');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await animation(), 'none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.evaluate(() => document.body.classList.add('vscode-reduce-motion'));
+    assert.equal(await animation(), 'none');
+    await page.evaluate(() => {
+      document.body.classList.remove('vscode-reduce-motion');
+      window.qaFinishRefresh();
+    });
+    await waitFor(
+      async () => (await page.evaluate(() => window.qaGraphReads())).activityReads > before.activityReads,
+    );
+    assert.ok(await figure.isVisible());
+    assert.equal(await refreshing.getAttribute('aria-busy'), 'true');
+    await page.evaluate(() => window.qaReleaseActivity());
+    await refresh.waitFor();
+    await calendar.waitFor();
+    assert.deepEqual(await page.evaluate(() => window.qaGraphReads()), {
+      refreshCount: before.refreshCount + 1,
+      historyReads: before.historyReads + 1,
+      activityReads: before.activityReads + 1,
+    });
+    await refresh.click();
+    await page.evaluate(() => window.qaFinishRefresh(true));
+    await page.getByRole('alert').getByText('Fixture refresh error').waitFor();
+    await refresh.waitFor();
+    await page.getByRole('alert').getByRole('button', { name: 'Close' }).click();
+    console.log('GRAPH_REFRESH_RETRY_KEYBOARD_AND_REDUCED_MOTION_OK');
     const latest = Math.floor(Date.UTC(2026, 11, 3) / 86400000);
     const cell = (day) => calendar.locator('[data-day="' + day + '"]');
     const resizeCalendar = async (span) => {
@@ -680,6 +747,18 @@ async function standalone() {
     await capture(page, 'layout-tr');
     await page.evaluate(() => window.qaRestartHost());
     await page.getByLabel('Commit message', { exact: true }).waitFor();
+    const fetchButton = page.getByRole('button', { name: 'Fetch', exact: true });
+    const fetching = page.getByRole('button', { name: 'Fetching…', exact: true });
+    await page.getByRole('button', { name: 'control-plane', exact: true }).click();
+    await fetchButton.click();
+    await fetching.waitFor();
+    await page.getByRole('button', { name: 'web-client', exact: true }).click();
+    await fetchButton.click();
+    await fetching.waitFor();
+    await page.evaluate((id) => window.qaFinishFetch(id), repo);
+    assert.equal(await fetching.getAttribute('aria-busy'), 'true');
+    await page.evaluate((id) => window.qaFinishFetch(id), second);
+    await fetchButton.waitFor();
     assert.deepEqual(errors, []);
     console.log('WEBVIEW_RENDER_KEYBOARD_I18N_OK ' + screenshots);
   } finally {

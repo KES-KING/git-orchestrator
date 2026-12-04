@@ -977,8 +977,67 @@ dialog li {
     max-width: 285px;
   }
 }
+.sidebar button[aria-expanded='true'] > .codicon-chevron-right:first-child {
+  transform: rotate(90deg);
+}
+.branch-trigger[aria-expanded='true'] > .codicon-chevron-down:last-child {
+  transform: rotate(180deg);
+}
+.sidebar button[aria-busy='true'] {
+  cursor: progress;
+  opacity: 1;
+}
+.icon-button[aria-busy='true'] {
+  background-color: var(--vscode-toolbar-activeBackground, var(--hover));
+}
 @media (prefers-reduced-motion: no-preference) {
-  .slide-in {
+  body:not(.vscode-reduce-motion) .sidebar :is(button, .file) {
+    transition: background-color 110ms ease-out;
+  }
+  body:not(.vscode-reduce-motion) .row-actions {
+    transition: opacity 100ms ease-out;
+  }
+  body:not(.vscode-reduce-motion) :is(.icon-button, .primary, .branch-trigger, [aria-expanded]) > .codicon {
+    transition: transform 120ms ease-out;
+  }
+  body:not(.vscode-reduce-motion)
+    :is(.icon-button, .primary):not(:disabled, [aria-disabled='true']):active
+    > .codicon {
+    transform: scale(0.88);
+  }
+  body:not(.vscode-reduce-motion) [data-motion='spin'] > .codicon {
+    animation: action-spin 1s linear infinite;
+  }
+  body:not(.vscode-reduce-motion) [data-motion='send'] > .codicon,
+  body:not(.vscode-reduce-motion) [data-motion='receive'] > .codicon {
+    --travel: -4px;
+    animation: transfer-arrow 1.15s ease-in-out infinite;
+  }
+  body:not(.vscode-reduce-motion) [data-motion='receive'] > .codicon {
+    --travel: 4px;
+  }
+  @keyframes action-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  @keyframes transfer-arrow {
+    0%,
+    75%,
+    100% {
+      transform: translateY(0);
+      opacity: 1;
+    }
+    35% {
+      transform: translateY(var(--travel));
+      opacity: 0.45;
+    }
+    36% {
+      transform: translateY(calc(-1 * var(--travel)));
+      opacity: 0;
+    }
+  }
+  body:not(.vscode-reduce-motion) :is(.slide-in, .popup-menu:popover-open) {
     animation: reveal-details 130ms ease-out;
   }
   @keyframes reveal-details {

@@ -30,14 +30,17 @@ export interface CommitActivity {
 export type HistoryScope = 'branch' | 'all';
 type HistoryRange = Pick<Snapshot, 'historyId' | 'historyTips'>;
 export class History {
+  private cacheRevision = 0;
   private pages = new Map<string, Commit[]>();
   private dayIndex?: { key: string; ids: string[] };
   private activityCache = new Map<string, CommitActivity>();
   constructor(private g: Git) {}
-  clear() {
-    this.pages.clear();
-    this.activityCache.clear();
-    this.dayIndex = undefined;
+  clear(repositoryId?: string) {
+    this.cacheRevision++;
+    const matches = (key: string) => !repositoryId || key.startsWith(repositoryId + ':');
+    for (const cache of [this.pages, this.activityCache])
+      for (const key of cache.keys()) if (matches(key)) cache.delete(key);
+    if (this.dayIndex && matches(this.dayIndex.key)) this.dayIndex = undefined;
   }
   async range(s: Snapshot, scope: HistoryScope, ref?: string): Promise<HistoryRange> {
     if (scope === 'all' && !ref) return s;
@@ -49,7 +52,8 @@ export class History {
     return { historyId: hash(s.historyId, tip ?? ''), historyTips: tip ? [tip] : [] };
   }
   private async commitsOnDay(s: Snapshot, range: HistoryRange, date: string, signal?: AbortSignal) {
-    const key = range.historyId + date;
+    const revision = this.cacheRevision;
+    const key = s.repo.repositoryId + ':' + range.historyId + date;
     if (this.dayIndex?.key === key) return this.dayIndex.ids;
     const ids: string[] = [];
     let carry = '';
@@ -86,12 +90,14 @@ export class History {
       );
       read(carry);
     }
-    this.dayIndex = { key, ids };
+    if (revision === this.cacheRevision) this.dayIndex = { key, ids };
     return ids;
   }
   async activity(s: Snapshot, signal?: AbortSignal, range: HistoryRange = s): Promise<CommitActivity> {
     signal?.throwIfAborted();
-    const cached = this.activityCache.get(range.historyId);
+    const revision = this.cacheRevision;
+    const key = s.repo.repositoryId + ':' + range.historyId;
+    const cached = this.activityCache.get(key);
     if (cached) return cached;
     const counts = new Map<string, number>();
     let total = 0,
@@ -134,14 +140,15 @@ export class History {
       .map(([date, n]) => [Date.parse(date + 'T00:00:00Z') / 86400000, n]);
     if (days.some(([day]) => !Number.isInteger(day))) throw new Error('HISTORY_FORMAT');
     const result = { days, total };
-    this.activityCache.set(range.historyId, result);
+    if (revision === this.cacheRevision) this.activityCache.set(key, result);
     if (this.activityCache.size > 16) this.activityCache.delete(this.activityCache.keys().next().value!);
     return result;
   }
   async page(s: Snapshot, q: Query = {}, signal?: AbortSignal, range: HistoryRange = s) {
+    const revision = this.cacheRevision;
     const offset = q.offset ?? 0;
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > 10000000) throw new Error('INVALID_PAGE');
-    const key = JSON.stringify([s.id, range.historyId, q]);
+    const key = s.repo.repositoryId + ':' + JSON.stringify([s.id, range.historyId, q]);
     if (this.pages.has(key)) return this.pages.get(key)!;
     if (!s.head && !s.refs.length) return [];
     const args = [
@@ -219,7 +226,7 @@ export class History {
             .map((l) => l.slice(7))
             .filter((id) => oidPattern.test(id));
         }
-    this.pages.set(key, rows);
+    if (revision === this.cacheRevision) this.pages.set(key, rows);
     if (this.pages.size > 40) this.pages.delete(this.pages.keys().next().value!);
     return rows;
   }

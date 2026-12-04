@@ -4,16 +4,17 @@ import type { Commit, Query } from '../src/history';
 import type { CommitDetail, MergedCommit } from '../src/commit-detail';
 import { context, sameContext, send, type Model, type Act, type T } from './model';
 import { BranchList } from './repository-controls';
-import { Activity } from './activity';
+import { Activity, useActivity } from './activity';
 import { graphLayout, type GraphRow } from './graph';
 import { Dialog, Icon, IconButton, Menu, Section } from './controls';
 
 const rowHeight = 42;
-function usePages<T>(m: Model, channel: 'history' | 'merged', params: object | null) {
+function usePages<T>(m: Model, channel: 'history' | 'merged', params: object | null, revision = '') {
   const key = JSON.stringify([m.session, m.repo, m.snapshot, m.generation, params]);
   const next = useRef<() => void>(() => {});
   const [page, setPage] = useState({
     key: '',
+    revision: '',
     rows: [] as T[],
     more: false,
     loading: true,
@@ -23,7 +24,14 @@ function usePages<T>(m: Model, channel: 'history' | 'merged', params: object | n
     let rows: T[] = [],
       request = '',
       more = true;
-    const update = (error = '') => setPage({ key, rows, more, loading: !!request, error });
+    const update = (error = '') => {
+      const loading = !!request;
+      const keepRows = loading && !rows.length;
+      const nextPage = { key, revision, rows, more, loading, error };
+      setPage((previous) =>
+        keepRows && previous.key === key ? { ...nextPage, rows: previous.rows } : nextPage,
+      );
+    };
     const load = () => {
       if (!params || !m.snapshot || request || !more) return;
       request = send(channel, {
@@ -54,9 +62,11 @@ function usePages<T>(m: Model, channel: 'history' | 'merged', params: object | n
       next.current = () => {};
       window.removeEventListener('message', receive);
     };
-  }, [channel, key]);
+  }, [channel, key, revision]);
   return {
-    ...(page.key === key ? page : { rows: [] as T[], more: false, loading: !!params, error: '' }),
+    ...(page.key === key
+      ? { ...page, loading: page.loading || page.revision !== revision }
+      : { rows: [] as T[], more: false, loading: !!params, error: '' }),
     next: () => next.current(),
   };
 }
@@ -351,17 +361,28 @@ export function Graph({
   act,
   repoName,
   focus,
+  offline,
 }: {
   m: Model;
   t: T;
   act: Act;
   repoName?: string;
   focus?: GraphFocus;
+  offline: boolean;
 }) {
   const repo = m.repos.find((r) => r.id === m.repo);
   const [branchesOpen, setBranchesOpen] = useState(false);
   const [scope, setScope] = useState<'branch' | 'all'>(repo?.kind === 'bare' ? 'all' : 'branch');
   const branchTrigger = useRef<HTMLButtonElement>(null);
+  const refreshRequest = useRef('');
+  const [revision, setRevision] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  useEffect(() => {
+    if (offline) {
+      refreshRequest.current = '';
+      setRefreshing(false);
+    }
+  }, [offline]);
   const [query, setQuery] = useState<Query>({}),
     [filters, setFilters] = useState(false);
   const [oid, select] = useState(''),
@@ -394,11 +415,21 @@ export function Graph({
   );
   const { ref: reference, ...filtersQuery } = query;
   const range = { scope, ...(reference && { ref: reference }) };
+  const activity = useActivity(m, scope, reference, revision);
   const page = usePages<Commit>(
     m,
     'history',
     m.repo && m.snapshot ? { query: filtersQuery, ...range } : null,
+    revision,
   );
+  const refreshGraph = () => {
+    if (refreshing || refreshRequest.current) return;
+    refreshRequest.current = send('refreshGraph', context(m));
+    setRefreshing(true);
+  };
+  useEffect(() => {
+    if (!refreshRequest.current && !page.loading && !activity.loading) setRefreshing(false);
+  }, [revision, page.loading, activity.loading]);
   const filtered = Object.keys(query).length > 0;
   const graph = useMemo(() => graphLayout(page.rows, page.more, filtered), [page.rows, page.more, filtered]);
   const laneCount = useMemo(() => graph.reduce((max, row) => Math.max(max, row.count), 1), [graph]);
@@ -421,6 +452,13 @@ export function Graph({
   useEffect(() => {
     const listen = (e: MessageEvent) => {
       const a = e.data;
+      if (refreshRequest.current && a.requestId === refreshRequest.current && a.repo === m.repo) {
+        if (a.type === 'graphRefreshed' || a.type === 'error') {
+          refreshRequest.current = '';
+          if (a.type === 'graphRefreshed') setRevision(a.requestId);
+          else setRefreshing(false);
+        }
+      }
       if (a.repo !== m.repo || a.snapshot !== m.snapshot) return;
       if (a.type === 'fileHistory') {
         applyQuery({ path: a.path });
@@ -499,6 +537,13 @@ export function Graph({
       reveal={focus}
       actions={
         <>
+          <IconButton
+            name="refresh"
+            label={t('refreshGraph')}
+            busyLabel={refreshing ? t('refreshingGraph') : undefined}
+            disabled={!repo}
+            onClick={refreshGraph}
+          />
           {repo && repo.kind !== 'bare' && (
             <button
               ref={branchTrigger}
@@ -519,7 +564,7 @@ export function Graph({
             >
               <Icon name="git-branch" />
               <span>{repo.branch ?? t(repo.head ? 'detached' : 'unborn')}</span>
-              <Icon name={branchesOpen ? 'chevron-up' : 'chevron-down'} />
+              <Icon name="chevron-down" />
             </button>
           )}
           <IconButton
@@ -576,6 +621,7 @@ export function Graph({
       )}
       <div
         className="graph-list"
+        aria-busy={refreshing || undefined}
         ref={viewport}
         aria-label={t('graph')}
         onScroll={(e) => setScroll(e.currentTarget.scrollTop)}
@@ -585,8 +631,7 @@ export function Graph({
             m={m}
             t={t}
             shallow={repo?.shallow ?? false}
-            scope={scope}
-            reference={reference}
+            current={activity}
             label={scopeTitle}
             onDay={onDay}
             appliedDay={query.day}

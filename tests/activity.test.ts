@@ -9,6 +9,30 @@ import { parseRequest } from '../src/protocol';
 
 const day = (date: string) => Date.parse(date + 'T00:00:00Z') / 86400000;
 
+test('manual graph refresh discards selected history and late cache writes, preserving other repositories', async (t) => {
+  const [a, b] = await Promise.all([fixture(t), fixture(t)]);
+  await Promise.all([a.commit('file', 'a', 'First repo'), b.commit('file', 'b', 'Second repo')]);
+  const [first, second] = await Promise.all([a.state(), b.state()]);
+  const history = new History(a.g);
+  const read = (s: typeof first) => Promise.all([history.page(s), history.activity(s)] as const);
+  const [secondRows, secondDays] = await read(second);
+  const reading = read(first);
+  history.clear(first.repo.repositoryId);
+  const [lateRows, lateDays] = await reading;
+  const [rows, days] = await read(first);
+  assert.deepEqual(rows, lateRows);
+  assert.deepEqual(days, lateDays);
+  assert.notEqual(rows, lateRows);
+  assert.notEqual(days, lateDays);
+  history.clear(first.repo.repositoryId);
+  const [again, recounted] = await read(first);
+  assert.notEqual(again, rows);
+  assert.notEqual(recounted, days);
+  const [untouched, totals] = await read(second);
+  assert.equal(untouched, secondRows);
+  assert.equal(totals, secondDays);
+});
+
 test('activity counts unique reachable commits on their authored day across branches, merges, tags and detached HEAD', async (t) => {
   const f = await fixture(t),
     history = new History(f.g);
